@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+*.textClipping
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# local data and eval output
+*.db
+*.db-wal
+*.db-shm
+packages/evals/results/
+.cache/
