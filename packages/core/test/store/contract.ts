@@ -129,6 +129,40 @@ export function storeContract(
       });
     });
 
+    test("the closest vectors come first, whatever the order of storing", async () => {
+      const far = await add(mina, "user", "keeps bees near the lake");
+      const middle = await add(mina, "user", "drinks tea near the lake");
+      const best = await add(mina, "user", "drinks green tea");
+      expect(await near(mina, "user drinks green tea", 3)).toEqual([best.id, middle.id, far.id]);
+      expect(await near(mina, "user drinks green tea", 1)).toEqual([best.id]);
+      const [first] = await store.nearest(mina, await vec("user drinks green tea"), 1);
+      expect(first?.score).toBeCloseTo(1);
+    });
+
+    test("words are found in other forms, and a word with a hyphen only in its order", async () => {
+      const bakery = await add(mina, "Leela", "runs two bakeries");
+      const ticket = await add(mina, "ticket", "has number ZX-4417");
+      await add(mina, "ticket", "has number 4417, not ZX");
+      expect(await words(mina, "running a bakery")).toEqual([bakery.id]);
+      expect(await words(mina, "ZX-4417")).toEqual([ticket.id]);
+      expect(await words(mina, "zx-4417")).toEqual([ticket.id]);
+    });
+
+    test("a rare word counts more than one that is everywhere", async () => {
+      for (let i = 0; i < 9; i++) await add(mina, "tea", `sort number ${i}`);
+      const rare = await add(mina, "saffron", "sort number 9");
+      await add(mina, "spices", "sort number 10");
+      expect((await words(mina, "tea saffron", 3))[0]).toBe(rare.id);
+    });
+
+    test("messages stored as hidden stay hidden, and keep their place", async () => {
+      const list = ["tea one", "tea two", "tea three"].map((text) => ({ role: "user", text }));
+      const saved = await store.addMessages(mina, list, "h", [false, true, false]);
+      expect(saved.map((m) => m.text)).toEqual(["tea one", "tea two", "tea three"]);
+      const found = await store.searchMessages(mina, "tea", 5);
+      expect(found.map((m) => m.text).sort()).toEqual(["tea one", "tea three"]);
+    });
+
     test("a stored fact is found by vector and by keyword", async () => {
       const a = await add(mina, "Leela", "runs a bakery in Kochi");
       await add(mina, "printer", "needs toner");

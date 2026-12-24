@@ -1,9 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { crossEncoder, type Embedder, Engine, localEmbedder, SqliteStore } from "@recallkit/core";
+import {
+  connectPostgres,
+  createStore,
+  crossEncoder,
+  type Embedder,
+  Engine,
+  localEmbedder,
+} from "@recallkit/core";
 import type { Split } from "../../datasets/types.ts";
 import { cacheDir, modelsDir } from "../paths.ts";
-import type { Context, Job, Suite } from "./types.ts";
+import type { Context, Job, Outcome, Suite } from "./types.ts";
 
 const MODEL = "Xenova/bge-small-en-v1.5";
 const SIZES: Record<Split, number[]> = { dev: [1_000, 10_000], test: [1_000, 10_000, 50_000] };
@@ -110,88 +117,124 @@ async function timed(count: number, work: (i: number) => Promise<unknown>): Prom
   return times;
 }
 
-function job(size: number, context: Context): Job {
+type Kind = "sqlite" | "postgres";
+/** Only measured if there is a server for it. A Postgres inside this process would say nothing about speed. */
+const pgUrl = process.env.EVAL_PG_URL;
+const KINDS: Kind[] = pgUrl ? ["sqlite", "postgres"] : ["sqlite"];
+
+/** The schema is made for one measurement and deleted after it, so it must not exist before. */
+async function pgSchema(action: "must be missing" | "drop"): Promise<void> {
+  const db = await connectPostgres(pgUrl ?? "");
+  try {
+    if (action === "drop") return await db.exec("drop schema if exists recallkit cascade");
+    const { rows } = await db.query("select 1 from pg_namespace where nspname = 'recallkit'");
+    if (rows.length > 0)
+      throw new Error("The database in EVAL_PG_URL already has a memory. Use an empty one.");
+  } finally {
+    await db.close();
+  }
+}
+
+function job(size: number, kind: Kind, context: Context): Job {
   const cell = (config: string) => ({
     system: "recallkit",
     config,
-    item: `${size} facts`,
-    category: "sqlite",
+    item: `${size} facts, ${kind}`,
+    category: kind,
     repeat: 1,
   });
   return {
     cells: [cell(""), cell("all+cross-encoder")],
     async work(wanted, emit) {
-      const { recallkit } = await import("../systems/recallkit.ts");
-      const embedder = await localEmbedder(MODEL, modelsDir);
-      const space = context.space({ RECALLKIT_EMBED: "local", RECALLKIT_EMBED_MODEL: MODEL });
-      const file = join(space.dir, "memory.db");
-      const scope = { owner: "local", namespace: "default" };
-      const open = async (reranker?: ReturnType<typeof crossEncoder>) => {
-        const store = new SqliteStore(file);
-        await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
-        return { store, engine: new Engine({ store, embedder, reranker, ...scope }) };
-      };
-      const { store, engine } = await open();
-      for (const [i, vector] of (await vectors(embedder, size)).entries()) {
-        await store.addFactOnce(
-          scope,
-          { ...madeFact(i), kind: "attribute", origin: "stated" },
-          vector,
-        );
-      }
-      const query = (i: number) => {
-        const { subject, body } = madeFact((i * 7919) % size);
-        return `Who ${body.split(",")[0]}? Is it ${subject}?`;
-      };
-      if (wanted(0)) {
-        await engine.recall({ query: "warm up" });
-        const warm = await timed(QUERIES, (i) => engine.recall({ query: query(i) }));
-        const writes = await timed(WRITES, (i) =>
-          engine.remember({ subject: "user", fact: madeFact(size + i).body }),
-        );
-        await engine.close();
-        // What a person waits for after opening an app: start the server, load the model, search.
-        const cold = await timed(COLD_STARTS, async (i) => {
-          const client = await recallkit.open(space);
-          try {
-            await recallkit.search?.(client, query(i), { limit: 5 }, context.model);
-          } finally {
-            await client.close();
-          }
-        });
-        emit(0, {
-          scores: {
-            recallP50: percentile(warm, 0.5),
-            recallP95: percentile(warm, 0.95),
-            rememberP50: percentile(writes, 0.5),
-            rememberP95: percentile(writes, 0.95),
-            coldP50: percentile(cold, 0.5),
-            sizeMb: Math.round((statSync(file).size / 1e6) * 10) / 10,
-          },
-          detail: { queries: QUERIES, writes: WRITES, coldStarts: COLD_STARTS },
-        });
-      } else await engine.close();
-      if (wanted(1)) {
-        const { engine: reranking } = await open(crossEncoder(modelsDir));
-        try {
-          await reranking.recall({ query: "warm up" });
-          const warm = await timed(RERANKED_QUERIES, (i) => reranking.recall({ query: query(i) }));
-          emit(1, {
-            scores: { recallP50: percentile(warm, 0.5), recallP95: percentile(warm, 0.95) },
-            detail: { queries: RERANKED_QUERIES },
-          });
-        } finally {
-          await reranking.close();
-        }
+      if (kind === "postgres") await pgSchema("must be missing");
+      try {
+        await measure(size, kind, context, wanted, emit);
+      } finally {
+        if (kind === "postgres") await pgSchema("drop");
       }
     },
   };
 }
 
+async function measure(
+  size: number,
+  kind: Kind,
+  context: Context,
+  wanted: (i: number) => boolean,
+  emit: (i: number, outcome: Outcome) => void,
+): Promise<void> {
+  const { recallkit } = await import("../systems/recallkit.ts");
+  const embedder = await localEmbedder(MODEL, modelsDir);
+  const space = context.space({
+    RECALLKIT_EMBED: "local",
+    RECALLKIT_EMBED_MODEL: MODEL,
+    RECALLKIT_STORE: kind,
+    ...(pgUrl ? { RECALLKIT_PG_URL: pgUrl } : {}),
+  });
+  const file = join(space.dir, "memory.db");
+  const scope = { owner: "local", namespace: "default" };
+  const open = async (reranker?: ReturnType<typeof crossEncoder>) => {
+    const store = createStore({ store: kind, db: file, pgUrl });
+    await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
+    return { store, engine: new Engine({ store, embedder, reranker, ...scope }) };
+  };
+  const { store, engine } = await open();
+  for (const [i, vector] of (await vectors(embedder, size)).entries()) {
+    await store.addFactOnce(scope, { ...madeFact(i), kind: "attribute", origin: "stated" }, vector);
+  }
+  const query = (i: number) => {
+    const { subject, body } = madeFact((i * 7919) % size);
+    return `Who ${body.split(",")[0]}? Is it ${subject}?`;
+  };
+  if (wanted(0)) {
+    await engine.recall({ query: "warm up" });
+    const warm = await timed(QUERIES, (i) => engine.recall({ query: query(i) }));
+    const writes = await timed(WRITES, (i) =>
+      engine.remember({ subject: "user", fact: madeFact(size + i).body }),
+    );
+    await engine.close();
+    // What a person waits for after opening an app: start the server, load the model, search.
+    const cold = await timed(COLD_STARTS, async (i) => {
+      const client = await recallkit.open(space);
+      try {
+        await recallkit.search?.(client, query(i), { limit: 5 }, context.model);
+      } finally {
+        await client.close();
+      }
+    });
+    emit(0, {
+      scores: {
+        recallP50: percentile(warm, 0.5),
+        recallP95: percentile(warm, 0.95),
+        rememberP50: percentile(writes, 0.5),
+        rememberP95: percentile(writes, 0.95),
+        coldP50: percentile(cold, 0.5),
+        ...(kind === "sqlite" ? { sizeMb: Math.round((statSync(file).size / 1e6) * 10) / 10 } : {}),
+      },
+      detail: { queries: QUERIES, writes: WRITES, coldStarts: COLD_STARTS },
+    });
+  } else await engine.close();
+  if (wanted(1)) {
+    const { engine: reranking } = await open(crossEncoder(modelsDir));
+    try {
+      await reranking.recall({ query: "warm up" });
+      const warm = await timed(RERANKED_QUERIES, (i) => reranking.recall({ query: query(i) }));
+      emit(1, {
+        scores: { recallP50: percentile(warm, 0.5), recallP95: percentile(warm, 0.95) },
+        detail: { queries: RERANKED_QUERIES },
+      });
+    } finally {
+      await reranking.close();
+    }
+  }
+}
+
 export const suiteD: Suite = {
   id: "d",
   systems: ["recallkit"],
-  data: ({ split }) => [MODEL, SIZES[split], QUERIES, RERANKED_QUERIES, WRITES, COLD_STARTS],
+  data: ({ split }) => [MODEL, SIZES[split], KINDS, QUERIES, RERANKED_QUERIES, WRITES, COLD_STARTS],
   jobs: (context) =>
-    context.systems.length > 0 ? SIZES[context.split].map((size) => job(size, context)) : [],
+    context.systems.length > 0
+      ? KINDS.flatMap((kind) => SIZES[context.split].map((size) => job(size, kind, context)))
+      : [],
 };

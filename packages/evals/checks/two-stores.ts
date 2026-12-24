@@ -11,7 +11,7 @@ import {
   SqliteStore,
   type Store,
 } from "@recallkit/core";
-import { startPglite } from "../../core/test/store/pglite.ts";
+import { startPglite, testServer } from "../../core/test/store/pglite.ts";
 
 const seconds = Number(process.argv[2] ?? 30);
 const seed = Number(process.argv[3] ?? Date.now() % 100_000);
@@ -44,7 +44,7 @@ const dir = mkdtempSync(join(tmpdir(), "two-stores-"));
 // The same clock for both, one step for each operation.
 let now = Date.parse("2026-01-01T00:00:00Z");
 const clock = () => now;
-const url = process.env.RECALLKIT_TEST_PG_URL;
+const url = testServer();
 const lite = url ? undefined : await startPglite();
 const connect = url
   ? () => connectPostgres(url)
