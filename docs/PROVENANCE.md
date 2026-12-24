@@ -1,7 +1,7 @@
 # Provenance
 
 Every third-party piece used here, where it comes from and its licence. All other code, prompts, tests
-and fixtures are written for this project from `docs/PLAN.md` and public documentation.
+and fixtures are written for this project from its own design and public documentation.
 
 ## Development tools (not shipped to users)
 
@@ -15,7 +15,7 @@ and fixtures are written for this project from `docs/PLAN.md` and public documen
 
 Indirect packages are pinned in `package-lock.json`. Their licences are MIT, Apache-2.0, ISC,
 BSD-3-Clause and MPL-2.0. The MPL-2.0 ones are Lightning CSS, pulled in by Vitest. MPL-2.0 is
-OSI-approved but not among the examples in PLAN.md section 2; it is a development tool only.
+OSI-approved but not permissive; it is a development tool only.
 
 ## Eval and spike dependencies (not shipped so far)
 

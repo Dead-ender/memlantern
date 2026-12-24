@@ -16,3 +16,8 @@ coverage/
 *.db-shm
 packages/evals/results/
 .cache/
+
+# docs are private by default; list the public ones here
+docs/*
+!docs/PROVENANCE.md
+!docs/DECISIONS.md
