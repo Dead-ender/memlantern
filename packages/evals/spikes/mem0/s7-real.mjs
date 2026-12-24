@@ -1,11 +1,11 @@
 // S7, second half: Mem0 with a real model and local embeddings, including a correction.
-// Run: MEM0_TELEMETRY=false LLM_BASE_URL=http://localhost:11434/v1 node s7-real.mjs qwen3.5:9b
+// Run: MEM0_TELEMETRY=false LLM_BASE_URL=http://localhost:11434/v1 node s7-real.mjs qwen3.5-16k (see ../s6-llm.ts to create it)
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Memory } from "mem0ai/oss";
 
-const model = process.argv[2] ?? "qwen3.5:9b";
+const model = process.argv[2] ?? "qwen3.5-16k";
 const memory = new Memory({
   disableHistory: true,
   llm: {
