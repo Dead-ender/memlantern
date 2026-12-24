@@ -115,17 +115,25 @@ export function storeContract(
       expect(await words(mina, "city", 5, { includeReplaced: true })).toEqual([]);
     });
 
-    test("facts of another session or with a history of their own are not joined", async () => {
+    test("a fact of another session is not joined", async () => {
       const s1 = { ...mina, session: "s1" };
       const own = await add(s1, "pet", "has a cat");
       await add(mina, "pet", "has a dog");
       expect((await replace(s1, own, "has a dog")).session).toBe("s1");
+    });
+
+    test("two histories that end in the same words are joined completely", async () => {
       const a = await add(mina, "city", "lives in Agra");
       const b = await replace(mina, a, "lives in Pune");
       const c = await add(mina, "city", "lives in Delhi");
-      const d = await replace(mina, c, "lives in Pune");
-      expect(d.id).not.toBe(b.id);
-      expect(d.replaces).toBe(c.id);
+      const d = await replace(mina, c, "lives in Kochi");
+      expect((await replace(mina, d, "lives in Pune")).id).toBe(b.id);
+      expect(await words(mina, "city")).toEqual([b.id]);
+      for (const old of [a, c, d]) await expect(replace(mina, old, "x")).rejects.toThrow(b.id);
+      const next = await replace(mina, b, "lives in Goa");
+      await store.forgetFact(mina, next.id, "asked");
+      expect(await words(mina, "city", 5, { includeReplaced: true })).toEqual([]);
+      expect(await store.purge(mina)).toBe(5);
     });
 
     test("a correction can repeat the same words", async () => {

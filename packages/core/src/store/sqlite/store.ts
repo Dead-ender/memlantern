@@ -356,7 +356,7 @@ export class SqliteStore implements Store {
   /** If the corrected words are already stored, that fact takes over the history instead of a double. */
   #join(scope: Scope, session: string | null, fact: NewFact, oldId: string): Fact | undefined {
     const row = this.#get(
-      `select f.num, f.id from facts f where f.same_key = ? and f.state = 'current' and f.replaces is null
+      `select f.num, f.id from facts f where f.same_key = ? and f.state = 'current'
        and f.session is ? and f.owner = ? and f.namespace = ? limit 1`,
       sameKey(fact.subject, fact.body),
       session,
@@ -364,7 +364,20 @@ export class SqliteStore implements Store {
       scope.namespace,
     );
     if (!row) return undefined;
-    this.#run("update facts set replaces = ? where num = ?", oldId, Number(row.num));
+    // Both histories end here, so the one being corrected goes behind the oldest entry of the other.
+    // They cannot overlap: a fact is replaced only once.
+    this.#run(
+      `with recursive older (id, replaces) as (
+         select id, replaces from facts where id = ?1 and owner = ?2 and namespace = ?3
+         union
+         select f.id, f.replaces from facts f join older o on f.id = o.replaces
+         where f.owner = ?2 and f.namespace = ?3
+       ) update facts set replaces = ?4 where id = (select id from older where replaces is null)`,
+      String(row.id),
+      scope.owner,
+      scope.namespace,
+      oldId,
+    );
     this.#addSources(scope, BigInt(Number(row.num)), fact.sources ?? []);
     const saved = this.#get(`select ${FACT} from facts f where num = ?`, Number(row.num));
     return toFact(saved as Row);
