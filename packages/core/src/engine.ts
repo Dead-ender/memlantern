@@ -4,16 +4,17 @@ import { ollamaEmbedder, openAiEmbedder } from "./embed/http.ts";
 import { localEmbedder } from "./embed/local.ts";
 import type { Embedder } from "./embed/types.ts";
 import { ConfigError, InvalidInputError } from "./errors.ts";
+import { Ingester, type IngestResult } from "./extract/ingest.ts";
 import { LlmClient } from "./llm/client.ts";
 import { crossEncoder } from "./rerank/cross-encoder.ts";
 import { llmReranker } from "./rerank/llm.ts";
 import type { Reranker } from "./rerank/types.ts";
 import { factText, type Recalled, type Retriever, retrieve } from "./retrieve/pipeline.ts";
-import { assertNoCredentials, assertScope } from "./safety/guard.ts";
+import { assertSafeFact, assertScope } from "./safety/guard.ts";
 import { SqliteStore } from "./store/sqlite/store.ts";
 import type { NewLink, Store } from "./store/types.ts";
 import { withSpan } from "./telemetry.ts";
-import type { Fact, Scope } from "./types.ts";
+import type { Fact, Message, Scope } from "./types.ts";
 
 export type EngineOptions = {
   store: Store;
@@ -21,9 +22,13 @@ export type EngineOptions = {
   owner: string;
   namespace: string;
   reranker?: Reranker | undefined;
+  /** Only needed for `ingest`. */
+  llm?: LlmClient | undefined;
   retrievers?: Retriever[];
   /** Cosine similarity from which a stored fact is shown as similar. */
   similarMin?: number;
+  /** Cosine similarity from which `ingest` asks the model to compare two facts. */
+  compareMin?: number;
   /** Problems that did not stop the call. Never contains user text. */
   onWarning?: (message: string) => void;
   /** Clears other places that may hold purged text, such as the LLM cache. */
@@ -33,6 +38,8 @@ export type EngineOptions = {
 
 /** From a small measurement: corrections scored 0.66 to 0.91, unrelated facts 0.35 to 0.70. */
 const SIMILAR_MIN = 0.65;
+/** Lower, because a missed correction is worse than an extra question: "moved to Nagpur" scored 0.59. */
+const COMPARE_MIN = 0.5;
 const SIMILAR_MAX_COUNT = 3;
 
 const text = (max: number) =>
@@ -61,6 +68,30 @@ const ForgetInput = z.object({
   why: z.enum(["asked", "wrong"]).default("asked"),
 });
 
+const IngestInput = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: text(50),
+        text: z
+          .string()
+          .max(10_000)
+          .transform((value) => value.normalize("NFC").replaceAll("\u0000", "").trim()),
+        /** With a time zone, or a date only. */
+        at: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional(),
+      }),
+    )
+    .min(1)
+    .max(200),
+  session,
+  batchKey: z.string().min(1).max(200).optional(),
+});
+const HistoryInput = z.object({
+  query: text(2000),
+  limit: z.number().int().min(1).max(20).default(10),
+  session,
+});
+
 function check<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
@@ -72,11 +103,21 @@ function check<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
 export class Engine {
   readonly #options: EngineOptions;
   readonly #store: Store;
+  readonly #ingester: Ingester | undefined;
 
   constructor(options: EngineOptions) {
     assertScope(options);
     this.#options = options;
     this.#store = options.store;
+    this.#ingester =
+      options.llm &&
+      new Ingester({
+        store: options.store,
+        embedder: options.embedder,
+        llm: options.llm,
+        compareMin: options.compareMin ?? COMPARE_MIN,
+        onWarning: options.onWarning ?? (() => undefined),
+      });
   }
 
   #scope(session?: string): Scope {
@@ -96,10 +137,7 @@ export class Engine {
     return withSpan("remember", {}, async () => {
       const { subject, fact: body, kind, replaces, session } = check(RememberInput, input);
       const scope = this.#scope(session);
-      // Both fields together as well: "wifi password" and "Tiger@99" are harmless only when apart.
-      assertNoCredentials({ fact: `${subject} ${body}` });
-      assertNoCredentials({ fact: `${subject} is ${body}` });
-      if (!/\s/.test(body)) assertNoCredentials({ fact: `${subject}: ${body}` });
+      assertSafeFact(subject, body);
 
       if (replaces === undefined) {
         const same = await this.#store.findSame(scope, subject, body);
@@ -154,6 +192,28 @@ export class Engine {
       set({ limit, count: facts.length, reranked: this.#options.reranker !== undefined });
       return facts;
     });
+  }
+
+  /** Learns lasting facts from a conversation. Needs an LLM. */
+  ingest(input: z.input<typeof IngestInput>): Promise<IngestResult> {
+    return withSpan("ingest", {}, async (set) => {
+      const { messages, session, batchKey } = check(IngestInput, input);
+      if (!this.#ingester) {
+        throw new ConfigError(
+          "Ingest needs an LLM. Set LLM_MODELS, and LLM_BASE_URL for a local model. See .env.example.",
+        );
+      }
+      const list = messages.map(({ at, ...rest }) => (at === undefined ? rest : { ...rest, at }));
+      const result = await this.#ingester.ingest(this.#scope(session), list, batchKey);
+      set({ count: messages.length, llm_calls: result.llmCalls });
+      return result;
+    });
+  }
+
+  /** Finds messages of ingested conversations by their words. */
+  async searchHistory(input: z.input<typeof HistoryInput>): Promise<Message[]> {
+    const { query, limit, session } = check(HistoryInput, input);
+    return this.#store.searchMessages(this.#scope(session), query, limit);
   }
 
   forget(input: z.input<typeof ForgetInput>): Promise<{ forgotten: boolean }> {
@@ -223,6 +283,7 @@ export async function openEngine(
     store,
     embedder,
     reranker,
+    llm,
     owner: config.owner,
     namespace: config.namespace,
     retrievers: config.retrievers,

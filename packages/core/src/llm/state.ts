@@ -1,6 +1,7 @@
 import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { enableWal } from "../store/sqlite/wal.ts";
 import { wipeDeleted } from "../store/sqlite/wipe.ts";
 
 export type UsageRow = {
@@ -15,6 +16,8 @@ export type UsageRow = {
   usd: number | null;
 };
 
+const BUSY_MS = 5000;
+
 /** Cache, daily budget and spending, in one SQLite file so that limits hold across processes. */
 export class LlmState {
   readonly #db: DatabaseSync;
@@ -25,10 +28,10 @@ export class LlmState {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.#log = join(dir, "usage.jsonl");
     const file = join(dir, "llm.db");
-    this.#db = new DatabaseSync(file, { timeout: 5000 });
+    this.#db = new DatabaseSync(file, { timeout: BUSY_MS });
     chmodSync(file, 0o600);
-    this.#db.exec(`pragma journal_mode = wal;
-      create table if not exists cache (key text primary key, answer text not null) strict;
+    enableWal(this.#db, BUSY_MS);
+    this.#db.exec(`create table if not exists cache (key text primary key, answer text not null) strict;
       create table if not exists budget (day text primary key, used integer not null) strict;
       create table if not exists spend (id integer primary key check (id = 1), usd real not null,
         unknown integer not null) strict;

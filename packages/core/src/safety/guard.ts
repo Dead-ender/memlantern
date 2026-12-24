@@ -15,6 +15,27 @@ export function assertNoCredentials(fields: Record<string, string | undefined>):
   }
 }
 
+/** Checks a fact in both fields and in the ways they read together: "wifi password" and "Tiger@99". */
+export function assertSafeFact(subject: string, fact: string): void {
+  assertNoCredentials({ fact: `${subject} ${fact}` });
+  assertNoCredentials({ fact: `${subject} is ${fact}` });
+  if (!/\s/.test(fact)) assertNoCredentials({ fact: `${subject}: ${fact}` });
+}
+
+const ASKED_FOR = /\b(password|passwd|passcode|passphrase|pwd|pin|api[ _-]?key|secret|token)\b/i;
+const ANSWER_START = /^(?:(?:sure|ok|yes|it['’]?s|it is|that['’]?s|here(?: it is)?)[\s,:.-]+)+/i;
+
+/** Which messages hold a credential, alone or as the answer to "What is the password?". */
+export function credentialMessages(texts: string[]): boolean[] {
+  return texts.map((text, i) => {
+    if (findCredentials(text).length > 0) return true;
+    const question = texts[i - 1] ?? "";
+    const asked = question.includes("?") ? ASKED_FOR.exec(question)?.[1] : undefined;
+    if (!asked) return false;
+    return findCredentials(`${asked} is ${text.trim().replace(ANSWER_START, "")}`).length > 0;
+  });
+}
+
 const MAX_SCOPE_LENGTH = 128;
 
 /** Scope names are a hard boundary, so names that look alike but differ are refused. */
