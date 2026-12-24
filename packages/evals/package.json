@@ -1,0 +1,12 @@
+{
+  "name": "@recallkit/evals",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Eval harness. Never published.",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@recallkit/core": "0.0.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "recallkit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP long-term memory server.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@recallkit/core": "0.0.0"
+  }
+}
