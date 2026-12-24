@@ -1,0 +1,233 @@
+import { z } from "zod";
+import type { Config } from "./config.ts";
+import { ollamaEmbedder, openAiEmbedder } from "./embed/http.ts";
+import { localEmbedder } from "./embed/local.ts";
+import type { Embedder } from "./embed/types.ts";
+import { ConfigError, InvalidInputError } from "./errors.ts";
+import { LlmClient } from "./llm/client.ts";
+import { crossEncoder } from "./rerank/cross-encoder.ts";
+import { llmReranker } from "./rerank/llm.ts";
+import type { Reranker } from "./rerank/types.ts";
+import { factText, type Recalled, type Retriever, retrieve } from "./retrieve/pipeline.ts";
+import { assertNoCredentials, assertScope } from "./safety/guard.ts";
+import { SqliteStore } from "./store/sqlite/store.ts";
+import type { NewLink, Store } from "./store/types.ts";
+import { withSpan } from "./telemetry.ts";
+import type { Fact, Scope } from "./types.ts";
+
+export type EngineOptions = {
+  store: Store;
+  embedder: Embedder;
+  owner: string;
+  namespace: string;
+  reranker?: Reranker | undefined;
+  retrievers?: Retriever[];
+  /** Cosine similarity from which a stored fact is shown as similar. */
+  similarMin?: number;
+  /** Problems that did not stop the call. Never contains user text. */
+  onWarning?: (message: string) => void;
+  /** Clears other places that may hold purged text, such as the LLM cache. */
+  onPurge?: () => void;
+  onClose?: () => void;
+};
+
+/** From a small measurement: corrections scored 0.66 to 0.91, unrelated facts 0.35 to 0.70. */
+const SIMILAR_MIN = 0.65;
+const SIMILAR_MAX_COUNT = 3;
+
+const text = (max: number) =>
+  z
+    .string()
+    .transform((value) => value.normalize("NFC").replaceAll("\u0000", "").trim())
+    .pipe(z.string().min(1).max(max));
+const session = z.string().optional();
+const RememberInput = z.object({
+  subject: text(200),
+  fact: text(4000),
+  kind: z
+    .enum(["attribute", "event", "relationship", "preference", "instruction"])
+    .default("attribute"),
+  replaces: z.string().min(1).optional(),
+  session,
+});
+const RecallInput = z.object({
+  query: text(2000),
+  limit: z.number().int().min(1).max(20).default(5),
+  session,
+  includeReplaced: z.boolean().default(false),
+});
+const ForgetInput = z.object({
+  id: z.string().min(1),
+  why: z.enum(["asked", "wrong"]).default("asked"),
+});
+
+function check<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
+  const result = schema.safeParse(input);
+  if (result.success) return result.data;
+  const problems = result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+  throw new InvalidInputError(`Invalid input. ${problems.join("; ")}`);
+}
+
+/** Remembers, finds, corrects and forgets facts for one owner and namespace. */
+export class Engine {
+  readonly #options: EngineOptions;
+  readonly #store: Store;
+
+  constructor(options: EngineOptions) {
+    assertScope(options);
+    this.#options = options;
+    this.#store = options.store;
+  }
+
+  #scope(session?: string): Scope {
+    const { owner, namespace } = this.#options;
+    const scope = session === undefined ? { owner, namespace } : { owner, namespace, session };
+    assertScope(scope);
+    return scope;
+  }
+
+  /**
+   * Stores a fact. `similar` lists close facts that are still current: if the new fact corrects one of
+   * them, it should have been passed as `replaces`.
+   */
+  remember(
+    input: z.input<typeof RememberInput>,
+  ): Promise<{ fact: Fact; duplicate: boolean; similar: Fact[] }> {
+    return withSpan("remember", {}, async () => {
+      const { subject, fact: body, kind, replaces, session } = check(RememberInput, input);
+      const scope = this.#scope(session);
+      // Both fields together as well: "wifi password" and "Tiger@99" are harmless only when apart.
+      assertNoCredentials({ fact: `${subject} ${body}` });
+      assertNoCredentials({ fact: `${subject} is ${body}` });
+      if (!/\s/.test(body)) assertNoCredentials({ fact: `${subject}: ${body}` });
+
+      if (replaces === undefined) {
+        const same = await this.#store.findSame(scope, subject, body);
+        if (same) return { fact: same, duplicate: true, similar: [] };
+      }
+      const [vector] = await this.#options.embedder.embed(
+        [factText({ subject, body })],
+        "document",
+      );
+      const embedding = vector ?? new Float32Array();
+      const values = { subject, body, kind, origin: "stated" } as const;
+      const { fact, duplicate } =
+        replaces === undefined
+          ? await this.#store.addFactOnce(scope, values, embedding)
+          : {
+              fact: await this.#store.replaceFact(scope, replaces, values, embedding),
+              duplicate: false,
+            };
+      const similar = duplicate ? [] : await this.#similar(scope, fact.id, embedding);
+      return { fact, duplicate, similar };
+    });
+  }
+
+  async #similar(scope: Scope, id: string, vector: Float32Array): Promise<Fact[]> {
+    const min = this.#options.similarMin ?? SIMILAR_MIN;
+    const near = await this.#store.nearest(scope, vector, SIMILAR_MAX_COUNT + 1);
+    const close = near
+      .filter((item) => item.id !== id && item.score >= min)
+      .slice(0, SIMILAR_MAX_COUNT);
+    return this.#store.facts(
+      scope,
+      close.map((item) => item.id),
+    );
+  }
+
+  recall(input: z.input<typeof RecallInput>): Promise<Recalled[]> {
+    return withSpan("recall", {}, async (set) => {
+      const { query, limit, session, includeReplaced } = check(RecallInput, input);
+      const facts = await retrieve(
+        this.#store,
+        this.#options.embedder,
+        this.#scope(session),
+        query,
+        {
+          limit,
+          includeReplaced,
+          retrievers: this.#options.retrievers ?? ["vector", "keyword", "links"],
+          reranker: this.#options.reranker,
+          onWarning: this.#options.onWarning ?? (() => undefined),
+        },
+      );
+      set({ limit, count: facts.length, reranked: this.#options.reranker !== undefined });
+      return facts;
+    });
+  }
+
+  forget(input: z.input<typeof ForgetInput>): Promise<{ forgotten: boolean }> {
+    return withSpan("forget", {}, async () => {
+      const { id, why } = check(ForgetInput, input);
+      return { forgotten: await this.#store.forgetFact(this.#scope(), id, why) };
+    });
+  }
+
+  /** With `audit`: forgotten facts and every session too. For the user, never for an agent. */
+  async export(opts: { audit?: boolean } = {}): Promise<{ facts: Fact[]; links: NewLink[] }> {
+    const scope = this.#scope();
+    return {
+      facts: await this.#store.exportAll(scope, opts),
+      links: await this.#store.links(scope, opts),
+    };
+  }
+
+  /** Really deletes everything that was forgotten. For the user, never for an agent. */
+  async purge(): Promise<{ purged: number }> {
+    try {
+      return { purged: await this.#store.purge(this.#scope()) };
+    } finally {
+      this.#options.onPurge?.();
+    }
+  }
+
+  async close(): Promise<void> {
+    this.#options.onClose?.();
+    await this.#store.close();
+  }
+}
+
+export function createEmbedder(config: Config): Promise<Embedder> {
+  const { embed, embedModel: model, embedUrl: url, embedApiKey: apiKey, modelsDir } = config;
+  if (embed === "ollama") return ollamaEmbedder({ model, url, apiKey });
+  if (embed === "openai") return openAiEmbedder({ model, url, apiKey });
+  return localEmbedder(model, modelsDir);
+}
+
+/** Builds an engine from settings. Closing it also closes the store and the LLM client. */
+export async function openEngine(
+  config: Config,
+  onWarning: (message: string) => void = () => undefined,
+): Promise<Engine> {
+  if (config.store === "postgres") throw new ConfigError("The Postgres store is not available yet");
+  if (config.rerank === "llm" && !config.llm) {
+    throw new ConfigError("RECALLKIT_RERANK=llm also needs LLM_MODELS");
+  }
+  const embedder = await createEmbedder(config);
+  const store = new SqliteStore(config.db);
+  await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
+  let llm: LlmClient | undefined;
+  try {
+    llm = config.llm ? new LlmClient(config.llm) : undefined;
+  } catch (error) {
+    await store.close();
+    throw error;
+  }
+  const reranker =
+    config.rerank === "cross-encoder"
+      ? crossEncoder(config.modelsDir)
+      : config.rerank === "llm" && llm
+        ? llmReranker(llm)
+        : undefined;
+  return new Engine({
+    store,
+    embedder,
+    reranker,
+    owner: config.owner,
+    namespace: config.namespace,
+    retrievers: config.retrievers,
+    onWarning,
+    onPurge: () => llm?.clearCache(),
+    onClose: () => llm?.close(),
+  });
+}

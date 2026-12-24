@@ -101,6 +101,11 @@ export class LlmClient {
     this.#limiter = new RateLimiter(config.rpm, this.#deps.now, this.#deps.sleep);
   }
 
+  /** Forgets saved answers, which can contain what the user wrote. */
+  clearCache(): void {
+    this.#state.clearCache();
+  }
+
   close(): void {
     this.#state.close();
   }

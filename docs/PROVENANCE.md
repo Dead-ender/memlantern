@@ -19,15 +19,13 @@ transformers.js and `sharp`, to be removed before anything ships).
 
 ## Eval and spike dependencies (not shipped so far)
 
-| Piece                  | Version | Source                                                    | Licence                                                                |
-| ---------------------- | ------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| sqlite-vec             | 0.1.9   | npm `sqlite-vec`                                          | MIT OR Apache-2.0                                                      |
-| transformers.js        | 4.3.2   | npm `@huggingface/transformers`                           | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
-| MCP TypeScript SDK     | 1.32.3  | npm `@modelcontextprotocol/sdk`                           | MIT                                                                    |
-| Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0                                              |
-| Zod                    | 4.6.7   | npm `zod`                                                 | MIT                                                                    |
-| Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/spikes/mem0`    | Apache-2.0                                                             |
-| Ollama                 | 0.40.25 | ollama release on GitHub, checksum and signature verified | MIT                                                                    |
+| Piece                  | Version | Source                                                    | Licence                   |
+| ---------------------- | ------- | --------------------------------------------------------- | ------------------------- |
+| MCP TypeScript SDK     | 1.32.3  | npm `@modelcontextprotocol/sdk`                           | MIT                       |
+| Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0 |
+| Zod                    | 4.6.7   | npm `zod`                                                 | MIT                       |
+| Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/spikes/mem0`    | Apache-2.0                |
+| Ollama                 | 0.40.25 | ollama release on GitHub, checksum and signature verified | MIT                       |
 
 ## Models
 
@@ -40,11 +38,17 @@ transformers.js and `sharp`, to be removed before anything ships).
 
 ## Shipped dependencies
 
-| Piece             | Version | Source                   | Licence    |
-| ----------------- | ------- | ------------------------ | ---------- |
-| Zod               | 4.6.7   | npm `zod`                | MIT        |
-| OpenTelemetry API | 1.10.0  | npm `@opentelemetry/api` | Apache-2.0 |
+| Piece             | Version | Source                          | Licence                                                                |
+| ----------------- | ------- | ------------------------------- | ---------------------------------------------------------------------- |
+| Zod               | 4.6.7   | npm `zod`                       | MIT                                                                    |
+| OpenTelemetry API | 1.10.0  | npm `@opentelemetry/api`        | Apache-2.0                                                             |
+| sqlite-vec        | 0.1.9   | npm `sqlite-vec`                | MIT OR Apache-2.0                                                      |
+| transformers.js   | 4.3.2   | npm `@huggingface/transformers` | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
 
 ## Datasets and algorithms
 
-None yet.
+| Piece                  | Used for                     | Source                                                                                 |
+| ---------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| Reciprocal Rank Fusion | combining the search results | Cormack, Clarke and Buettcher, SIGIR 2009; implemented here from the published formula |
+
+No datasets yet.

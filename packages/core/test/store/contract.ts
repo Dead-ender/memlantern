@@ -1,0 +1,344 @@
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { EmbedderMismatchError, FactNotFoundError, FactReplacedError } from "../../src/errors.ts";
+import type { NewFact, Store } from "../../src/store/types.ts";
+import type { Fact, Scope } from "../../src/types.ts";
+import { fakeEmbedder } from "../fakes.ts";
+
+const embedder = fakeEmbedder();
+export const META = { embedModel: embedder.id, embedDim: embedder.dim };
+const vec = async (text: string) => (await embedder.embed([text], "document"))[0] as Float32Array;
+
+/** Every store must pass this suite. `make` opens the same storage each time within one test. */
+export function storeContract(
+  name: string,
+  make: () => Store,
+  clean: () => void | Promise<void>,
+): void {
+  describe(`store contract: ${name}`, () => {
+    let store: Store;
+    const mina: Scope = { owner: "mina", namespace: "home" };
+    beforeEach(async () => {
+      store = make();
+      await store.open(META);
+    });
+    afterEach(async () => {
+      await store.close();
+      await clean();
+    });
+
+    const fact = (subject: string, body: string, extra: Partial<NewFact> = {}): NewFact => ({
+      subject,
+      body,
+      kind: "attribute",
+      origin: "stated",
+      ...extra,
+    });
+    const add = async (scope: Scope, subject: string, body: string, extra: Partial<NewFact> = {}) =>
+      store.addFact(scope, fact(subject, body, extra), await vec(`${subject} ${body}`));
+    const replace = async (scope: Scope, old: Fact, body: string) =>
+      store.replaceFact(
+        scope,
+        old.id,
+        fact(old.subject, body),
+        await vec(`${old.subject} ${body}`),
+      );
+    const near = async (scope: Scope, q: string, n = 5, opts = {}) =>
+      (await store.nearest(scope, await vec(q), n, opts)).map((r) => r.id);
+    const words = async (scope: Scope, q: string, n = 5, opts = {}) =>
+      (await store.keyword(scope, q, n, opts)).map((r) => r.id);
+
+    test("a stored fact is found by vector and by keyword", async () => {
+      const a = await add(mina, "Leela", "runs a bakery in Kochi");
+      await add(mina, "printer", "needs toner");
+      expect(a).toMatchObject({
+        subject: "Leela",
+        state: "current",
+        replaces: null,
+        session: null,
+      });
+      expect((await near(mina, "Leela bakery Kochi"))[0]).toBe(a.id);
+      expect(await words(mina, "bakery")).toEqual([a.id]);
+      expect(
+        (await store.nearest(mina, await vec("Leela runs a bakery in Kochi"), 1))[0]?.score,
+      ).toBeCloseTo(1, 4);
+    });
+
+    test("keyword search takes any text as plain words", async () => {
+      const a = await add(mina, "order", 'reference ZX-4417 "blue" (large)');
+      expect(await words(mina, "ZX-4417")).toEqual([a.id]);
+      expect(await words(mina, 'NOT "blue" AND (large* OR NEAR/2 col:x -y ^z')).toEqual([a.id]);
+      for (const odd of ['"', "***", "", "   ", "AND", "\u0000", "🙂", "a\u0000b"]) {
+        expect(Array.isArray(await words(mina, odd))).toBe(true);
+      }
+    });
+
+    test("keyword search works in other scripts", async () => {
+      const a = await add(mina, "तारा", "पुणे में रहती है");
+      await add(mina, "लीला", "कोच्चि में बेकरी चलाती है");
+      expect((await words(mina, "पुणे"))[0]).toBe(a.id);
+      const b = await add(mina, "cafe", "likes the Café Zoë");
+      expect(await words(mina, "zoe")).toEqual([b.id]);
+    });
+
+    test("a correction replaces the old fact and keeps it for history", async () => {
+      const old = await add(mina, "city", "lives in Jaipur");
+      const now = await replace(mina, old, "lives in Pune");
+      expect(now.replaces).toBe(old.id);
+      expect(await words(mina, "Jaipur")).toEqual([]);
+      expect(await near(mina, "city lives in Jaipur")).toEqual([now.id]);
+      expect(await words(mina, "Jaipur", 5, { includeReplaced: true })).toEqual([old.id]);
+      expect(await near(mina, "city lives in Jaipur", 5, { includeReplaced: true })).toContain(
+        old.id,
+      );
+      const [saved] = await store.facts(mina, [old.id], { includeAll: true });
+      expect(saved?.state).toBe("replaced");
+    });
+
+    test("correcting an outdated or unknown fact is refused", async () => {
+      const old = await add(mina, "city", "lives in Jaipur");
+      const now = await replace(mina, old, "lives in Pune");
+      await expect(replace(mina, old, "lives in Delhi")).rejects.toThrow(FactReplacedError);
+      await expect(replace(mina, old, "lives in Delhi")).rejects.toThrow(now.id);
+      await expect(replace(mina, { ...old, id: "nope" }, "x")).rejects.toThrow(FactNotFoundError);
+      await store.forgetFact(mina, now.id, "wrong");
+      await expect(replace(mina, now, "lives in Delhi")).rejects.toThrow(FactNotFoundError);
+      expect(await store.exportAll(mina, { audit: true })).toHaveLength(2);
+    });
+
+    test("a correction that fails half way changes nothing", async () => {
+      const old = await add(mina, "city", "lives in Jaipur");
+      const wrongSize = new Float32Array(3).fill(1);
+      await expect(
+        store.replaceFact(mina, old.id, fact("city", "lives in Pune"), wrongSize),
+      ).rejects.toThrow();
+      const all = await store.exportAll(mina, { audit: true });
+      expect(all.map((f) => [f.body, f.state])).toEqual([["lives in Jaipur", "current"]]);
+      expect(await words(mina, "Pune", 5, { includeReplaced: true })).toEqual([]);
+      expect(await near(mina, "city lives in Jaipur")).toEqual([old.id]);
+    });
+
+    test("a correction keeps the session of the old fact", async () => {
+      const s1 = { ...mina, session: "s1" };
+      const shared = await add(mina, "city", "lives in Jaipur");
+      const now = await replace(s1, shared, "lives in Pune");
+      expect(now.session).toBeNull();
+      expect(await words(mina, "Pune")).toEqual([now.id]);
+    });
+
+    test("a forgotten fact never comes back", async () => {
+      const a = await add(mina, "city", "lives in Jaipur");
+      expect(await store.forgetFact(mina, a.id, "wrong")).toBe(true);
+      expect(await store.forgetFact(mina, a.id, "wrong")).toBe(false);
+      expect(await store.forgetFact(mina, "nope", "wrong")).toBe(false);
+      for (const opts of [{}, { includeReplaced: true }]) {
+        expect(await words(mina, "Jaipur", 5, opts)).toEqual([]);
+        expect(await near(mina, "city lives in Jaipur", 5, opts)).toEqual([]);
+      }
+      expect(await store.facts(mina, [a.id])).toEqual([]);
+      expect(await store.exportAll(mina)).toEqual([]);
+      const [row] = await store.exportAll(mina, { audit: true });
+      expect(row).toMatchObject({ state: "forgotten", forgottenWhy: "wrong" });
+      expect(row?.forgottenAt).toBeTruthy();
+    });
+
+    test("forgetting on request also forgets earlier versions; a wrong fact does not revive them", async () => {
+      const v1 = await add(mina, "city", "lives in Jaipur");
+      const v2 = await replace(mina, v1, "lives in Pune");
+      const v3 = await replace(mina, v2, "lives in Delhi");
+      await store.forgetFact(mina, v3.id, "asked");
+      expect(await words(mina, "city", 5, { includeReplaced: true })).toEqual([]);
+      const w1 = await add(mina, "pet", "has a cat");
+      const w2 = await replace(mina, w1, "has a dog");
+      await store.forgetFact(mina, w2.id, "wrong");
+      expect(await words(mina, "pet")).toEqual([]);
+      expect(await words(mina, "pet", 5, { includeReplaced: true })).toEqual([w1.id]);
+    });
+
+    test("forgetting hides the source messages from history", async () => {
+      const [m1, m2] = await store.addMessages(
+        mina,
+        [
+          { role: "user", text: "I live in Jaipur" },
+          { role: "user", text: "I have a cat in Jaipur" },
+        ],
+        "b1",
+      );
+      const a = await add(mina, "city", "lives in Jaipur", { sources: [m1?.id ?? ""] });
+      expect(await store.searchMessages(mina, "Jaipur", 5)).toHaveLength(2);
+      await store.forgetFact(mina, a.id, "asked");
+      expect((await store.searchMessages(mina, "Jaipur", 5)).map((m) => m.id)).toEqual([m2?.id]);
+    });
+
+    test("owners and namespaces are isolated in every operation", async () => {
+      const others: Scope[] = [
+        { owner: "ravi", namespace: "home" },
+        { owner: "mina", namespace: "work" },
+        { owner: "min", namespace: "ahome" },
+        { owner: 'mina","home', namespace: "x" },
+      ];
+      const a = await add(mina, "city", "lives in Jaipur");
+      const b = await add(mina, "pet", "has a cat");
+      await store.addLinks(mina, [{ from: a.id, to: b.id, label: "same person" }]);
+      await store.addMessages(mina, [{ role: "user", text: "I live in Jaipur" }], "b1");
+      await store.saveBatch(mina, "b1", { added: 1, replaced: 0, links: 0 });
+      for (const other of others) {
+        expect(await near(other, "city lives in Jaipur", 5, { includeReplaced: true })).toEqual([]);
+        expect(await words(other, "Jaipur", 5, { includeReplaced: true })).toEqual([]);
+        expect(await store.linked(other, [a.id], 5)).toEqual([]);
+        expect(await store.facts(other, [a.id], { includeAll: true })).toEqual([]);
+        expect(await store.searchMessages(other, "Jaipur", 5)).toEqual([]);
+        expect(await store.batch(other, "b1")).toBeNull();
+        expect(await store.exportAll(other, { audit: true })).toEqual([]);
+        expect(await store.links(other)).toEqual([]);
+        expect(await store.forgetFact(other, a.id, "asked")).toBe(false);
+        await expect(replace(other, a, "stolen")).rejects.toThrow(FactNotFoundError);
+        expect(await store.addLinks(other, [{ from: a.id, to: b.id, label: "x" }])).toBe(0);
+        await store.purge(other);
+      }
+      expect(await words(mina, "Jaipur")).toEqual([a.id]);
+      expect(await store.links(mina)).toHaveLength(1);
+    });
+
+    test("a busy namespace does not crowd out another", async () => {
+      const busy = { owner: "mina", namespace: "busy" };
+      for (let i = 0; i < 300; i++) await add(busy, "city", "lives in Jaipur");
+      const a = await add(mina, "town", "Jaipur trip planned");
+      for (let i = 0; i < 60; i++) {
+        const f = await add(mina, "city", "lives in Jaipur");
+        await store.forgetFact(mina, f.id, "wrong");
+      }
+      expect(await near(mina, "city lives in Jaipur", 5)).toEqual([a.id]);
+      expect(await words(mina, "Jaipur", 5)).toEqual([a.id]);
+    });
+
+    test("session facts are only visible in their session", async () => {
+      const s1 = { ...mina, session: "s1" };
+      const s2 = { ...mina, session: "s2" };
+      const shared = await add(mina, "city", "lives in Jaipur");
+      const own = await add(s1, "city", "visiting Jaipur today");
+      expect(own.session).toBe("s1");
+      for (const find of [words, near]) {
+        expect((await find(s1, "city Jaipur")).sort()).toEqual([shared.id, own.id].sort());
+        expect(await find(mina, "city Jaipur")).toEqual([shared.id]);
+        expect(await find(s2, "city Jaipur")).toEqual([shared.id]);
+      }
+      expect(await store.facts(s2, [own.id])).toEqual([]);
+      await expect(replace(s2, own, "x")).rejects.toThrow(FactNotFoundError);
+      expect(await store.exportAll(mina)).toHaveLength(1);
+      expect(await store.exportAll(mina, { audit: true })).toHaveLength(2);
+      await store.addMessages(s1, [{ role: "user", text: "secret plan" }], "b1");
+      expect(await store.searchMessages(mina, "plan", 5)).toEqual([]);
+      expect(await store.searchMessages(s1, "plan", 5)).toHaveLength(1);
+    });
+
+    test("links lead to neighbours in both directions, but never to hidden facts", async () => {
+      const a = await add(mina, "Leela", "runs a bakery");
+      const b = await add(mina, "bakery", "is in Kochi");
+      const c = await add({ ...mina, session: "s1" }, "Kochi", "is rainy");
+      expect(
+        await store.addLinks(mina, [
+          { from: a.id, to: b.id, label: "place" },
+          { from: a.id, to: b.id, label: "place" },
+          { from: a.id, to: a.id, label: "self" },
+          { from: a.id, to: "nope", label: "broken" },
+        ]),
+      ).toBe(1);
+      await store.addLinks({ ...mina, session: "s1" }, [
+        { from: b.id, to: c.id, label: "weather" },
+      ]);
+      const hop = async (scope: Scope, id: string) =>
+        (await store.linked(scope, [id], 5)).map((r) => r.id);
+      expect(await hop(mina, a.id)).toEqual([b.id]);
+      expect(await hop(mina, b.id)).toEqual([a.id]);
+      expect((await hop({ ...mina, session: "s1" }, b.id)).sort()).toEqual([a.id, c.id].sort());
+      expect(await store.links(mina)).toHaveLength(1);
+      await store.forgetFact(mina, a.id, "wrong");
+      expect(await hop(mina, b.id)).toEqual([]);
+      expect(await store.links(mina)).toEqual([]);
+    });
+
+    test("batches are remembered per scope", async () => {
+      expect(await store.batch(mina, "k")).toBeNull();
+      await store.saveBatch(mina, "k", { added: 2, replaced: 1, links: 3 });
+      expect(await store.batch(mina, "k")).toEqual({ added: 2, replaced: 1, links: 3 });
+      expect(
+        await store.addMessages(mina, [{ role: "user", text: "hello there" }], "k"),
+      ).toHaveLength(1);
+      expect(
+        await store.addMessages(mina, [{ role: "user", text: "hello there" }], "k"),
+      ).toHaveLength(1);
+      expect(await store.searchMessages(mina, "hello", 5)).toHaveLength(1);
+    });
+
+    test("purge deletes forgotten facts and nothing else", async () => {
+      const [m] = await store.addMessages(mina, [{ role: "user", text: "I live in Jaipur" }], "b1");
+      const gone = await add(mina, "city", "lives in Jaipur", { sources: [m?.id ?? ""] });
+      const v1 = await add(mina, "pet", "has a cat");
+      const v2 = await replace(mina, v1, "has a dog");
+      await store.addLinks(mina, [{ from: gone.id, to: v2.id, label: "x" }]);
+      await store.forgetFact(mina, gone.id, "asked");
+      await store.forgetFact(mina, v1.id, "asked");
+      expect(await store.purge(mina)).toBe(2);
+      expect(await store.purge(mina)).toBe(0);
+      const left = await store.exportAll(mina, { audit: true });
+      expect(left.map((f) => [f.body, f.replaces])).toEqual([["has a dog", null]]);
+      expect(await words(mina, "dog")).toEqual([v2.id]);
+      expect(await near(mina, "pet has a dog")).toEqual([v2.id]);
+    });
+
+    test("data survives closing and reopening", async () => {
+      const a = await add(mina, "city", "lives in Pune");
+      await store.close();
+      store = make();
+      await store.open(META);
+      expect(await words(mina, "Pune")).toEqual([a.id]);
+      expect(await near(mina, "city lives in Pune")).toEqual([a.id]);
+    });
+
+    test("another embedding model is refused with advice, and nothing changes", async () => {
+      await add(mina, "city", "lives in Pune");
+      await store.close();
+      for (const meta of [
+        { ...META, embedModel: "other" },
+        { ...META, embedDim: 8 },
+      ]) {
+        const wrong = make();
+        await expect(wrong.open(meta)).rejects.toThrow(EmbedderMismatchError);
+        await expect(wrong.open(meta)).rejects.toThrow(/re-embed/);
+        await wrong.close();
+      }
+      store = make();
+      await store.open(META);
+      expect(await words(mina, "Pune")).toHaveLength(1);
+    });
+
+    test("addFactOnce returns the stored fact when the words are the same", async () => {
+      const once = async (scope: Scope, body: string) =>
+        store.addFactOnce(scope, fact("city", body), await vec(body));
+      const a = await once(mina, "lives in Pune");
+      expect(a.duplicate).toBe(false);
+      expect(await once(mina, "Lives in  pune")).toMatchObject({
+        duplicate: true,
+        fact: { id: a.fact.id },
+      });
+      expect((await once({ ...mina, session: "s1" }, "lives in Pune")).duplicate).toBe(true);
+      expect((await once({ owner: "ravi", namespace: "home" }, "lives in Pune")).duplicate).toBe(
+        false,
+      );
+      await store.forgetFact(mina, a.fact.id, "wrong");
+      expect((await once({ ...mina, session: "s1" }, "lives in Pune")).duplicate).toBe(false);
+      expect((await once(mina, "lives in Pune")).duplicate).toBe(false);
+    });
+
+    test("bad vectors are refused", async () => {
+      const bad = [
+        new Float32Array(3),
+        new Float32Array(64),
+        new Float32Array(64).fill(Number.NaN),
+      ];
+      for (const v of bad)
+        await expect(store.addFact(mina, fact("a", "b"), v)).rejects.toThrow(/vector/);
+      expect(await store.exportAll(mina, { audit: true })).toEqual([]);
+    });
+  });
+}

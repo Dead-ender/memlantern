@@ -74,3 +74,24 @@ test("refuses to send a key over plain http, without repeating the key", () => {
 test("postgres needs a URL, and errors never show it", () => {
   expect(() => loadConfig({ RECALLKIT_STORE: "postgres" })).toThrow(/RECALLKIT_PG_URL/);
 });
+
+test("embedding defaults depend on where the model runs", () => {
+  expect(loadConfig({ RECALLKIT_EMBED: "ollama" })).toMatchObject({
+    embedModel: "nomic-embed-text",
+    embedUrl: "http://localhost:11434",
+  });
+  expect(() => loadConfig({ RECALLKIT_EMBED: "openai" })).toThrow(/RECALLKIT_EMBED_URL/);
+});
+test("an embedding key is never sent without encryption, and never hidden in the URL", () => {
+  const env = { RECALLKIT_EMBED: "ollama", RECALLKIT_EMBED_API_KEY: "k" };
+  expect(() => loadConfig({ ...env, RECALLKIT_EMBED_URL: "http://example.com" })).toThrow(/https/);
+  expect(loadConfig({ ...env, RECALLKIT_EMBED_URL: "https://example.com/" }).embedUrl).toBe(
+    "https://example.com",
+  );
+  const secret = {
+    RECALLKIT_EMBED: "ollama",
+    RECALLKIT_EMBED_URL: "http://mina:Tiger99@localhost:11434",
+  };
+  expect(() => loadConfig(secret)).toThrow(ConfigError);
+  expect(() => loadConfig(secret)).not.toThrow(/Tiger99/);
+});

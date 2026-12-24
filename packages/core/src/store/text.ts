@@ -1,0 +1,27 @@
+/** Words that match almost every English sentence. Ignored when the query has anything else in it. */
+const COMMON = new Set(
+  "a an and are as at be been but by can did do does for from had has have he her his how i if in into is it its me my not of on or our she so that the their them they this to was we were what when where which who whom why will with would you your".split(
+    " ",
+  ),
+);
+const MAX_TERMS = 64;
+
+/** Search terms from free text: no operators, no duplicates. */
+export function searchTerms(query: string): string[] {
+  const words = query
+    .normalize("NFC")
+    .replace(/["\p{Cc}]/gu, " ")
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word));
+  const unique = [...new Set(words)];
+  const telling = unique.filter(
+    (word) => !COMMON.has(word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")),
+  );
+  return (telling.length > 0 ? telling : unique).slice(0, MAX_TERMS);
+}
+
+/** Used to notice that the same fact is stored twice. */
+export function sameKey(subject: string, body: string): string {
+  const clean = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+  return `${clean(subject)}\n${clean(body)}`;
+}
