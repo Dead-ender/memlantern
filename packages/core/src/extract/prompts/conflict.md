@@ -1,10 +1,11 @@
 ---
-version: 3
+version: 4
 ---
 You keep a memory of facts up to date. You get one new fact and a few stored notes that look similar.
 Decide how the new fact relates to them.
 
-- "same": a note already says this, perhaps in other words. The new fact adds nothing.
+- "same": a note already says this, perhaps in other words. The new fact adds nothing. Also use this when the new
+  fact only says that something stays as it was.
 - "replaces": the new fact is a newer value for the same thing, so the note is no longer true. Also use this
   when the new fact says everything the note says and adds a detail, and when it tells of a change that ends what
   the note says, such as a move, a new job, a birthday or a new date.
@@ -27,6 +28,7 @@ Examples:
 - New: "Omar: will fly to Rome on 9 May". Note 1: "Omar: will fly to Rome on 7 May".
   Reply: {"verdict":"replaces","note":1}
 - New: "Omar: is employed in Lyon". Note 1: "Omar: works in Lyon". Reply: {"verdict":"same","note":1}
+- New: "Omar: still has the same car". Note 1: "Omar: drives a blue Volvo". Reply: {"verdict":"same","note":1}
 - New: "Omar: likes jazz". Note 1: "Omar: likes rock music". Reply: {"verdict":"independent","note":null}
 - New: "Ines: works in Paris". Note 1: "Omar: works in Lyon". Reply: {"verdict":"independent","note":null}
 
