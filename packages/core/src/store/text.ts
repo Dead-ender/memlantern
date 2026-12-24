@@ -32,3 +32,16 @@ export function sameKey(subject: string, body: string): string {
   const clean = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
   return `${clean(subject)}\n${clean(body)}`;
 }
+
+/**
+ * The words of a text as SQLite's full-text search cuts them: letters, digits and vowel signs, in lower case and
+ * without the accents of Latin letters.
+ */
+export function cutWords(text: string): string[] {
+  const plain = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC")
+    .toLowerCase();
+  return plain.match(/[\p{L}\p{N}\p{Co}\p{M}]+/gu) ?? [];
+}

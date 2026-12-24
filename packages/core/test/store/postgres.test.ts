@@ -1,0 +1,227 @@
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "vitest";
+import { StoreError, safeMessage } from "../../src/errors.ts";
+import { connectPostgres, type Database } from "../../src/store/postgres/database.ts";
+import { PostgresStore } from "../../src/store/postgres/store.ts";
+import type { NewFact } from "../../src/store/types.ts";
+import { fakeEmbedder } from "../fakes.ts";
+import { META, storeContract } from "./contract.ts";
+import { servePglite, startPglite } from "./pglite.ts";
+
+const { lite, connect: direct } = await startPglite();
+const server = await servePglite(lite);
+afterAll(async () => {
+  await server.stop();
+  await lite.close();
+});
+/** Through the network and the real driver. */
+const address = `postgres://postgres:s3cretWord@${server.getServerConn()}/postgres`;
+const outside = process.env.RECALLKIT_TEST_PG_URL;
+
+const seen = new Set<string>();
+const recorded = async (): Promise<Database> => {
+  const db = await direct();
+  const watch = <T extends Pick<Database, "query">>(sql: T): T => ({
+    ...sql,
+    query: (text: string, values?: unknown[]) => {
+      seen.add(text);
+      return sql.query(text, values);
+    },
+  });
+  return { ...watch(db), transaction: (work) => db.transaction((sql) => work(watch(sql))) };
+};
+const wipe = async (connect: () => Promise<Database>) => {
+  const db = await connect();
+  await db.exec("drop schema if exists recallkit cascade");
+  await db.close();
+};
+const places: [string, () => Promise<Database>][] = [
+  ["postgres in this process", recorded],
+  ["postgres through the driver", () => connectPostgres(address)],
+  ...(outside
+    ? [["postgres server", () => connectPostgres(outside)] as [string, () => Promise<Database>]]
+    : []),
+];
+for (const [name, connect] of places) {
+  storeContract(
+    name,
+    () => new PostgresStore(connect),
+    () => wipe(connect),
+  );
+}
+if (!outside)
+  describe.skip("postgres server: set RECALLKIT_TEST_PG_URL to test one", () => undefined);
+
+test("every statement on user data filters by owner and namespace, or by a row already checked", () => {
+  const data = [...seen].filter((sql) =>
+    /recallkit\.(?:facts|links|messages|batches|fact_sources)/.test(sql),
+  );
+  expect(data.length).toBeGreaterThan(20);
+  expect(data.filter((sql) => !(/\bowner\b/.test(sql) && /\bnamespace\b/.test(sql)))).toEqual([]);
+});
+
+describe("postgres", () => {
+  const connect = () => connectPostgres(address);
+  const mina = { owner: "mina", namespace: "home" };
+  const embedder = fakeEmbedder();
+  let store: PostgresStore;
+  beforeEach(async () => {
+    store = new PostgresStore(connect);
+    await store.open(META);
+  });
+  afterEach(async () => {
+    await store.close();
+    await wipe(connect);
+  });
+  const vec = async (text: string) => (await embedder.embed([text], "document"))[0] as Float32Array;
+  const note = (body: string, extra: Partial<NewFact> = {}): NewFact => ({
+    subject: "note",
+    body,
+    kind: "attribute",
+    origin: "stated",
+    ...extra,
+  });
+  const add = async (body: string, extra: Partial<NewFact> = {}) =>
+    store.addFact(mina, note(body, extra), await vec(body));
+
+  test("leaves the rest of the database alone", async () => {
+    await lite.exec(
+      "create table if not exists public.facts (mine text); insert into public.facts values ('x')",
+    );
+    await add("lives in Pune");
+    await store.purge(mina);
+    const { rows } = await lite.query("select mine from public.facts");
+    expect(rows).toEqual([{ mine: "x" }]);
+    const { rows: tables } = await lite.query(
+      "select tablename from pg_tables where schemaname = 'public' order by 1",
+    );
+    expect(tables).toEqual([{ tablename: "facts" }]);
+    await lite.exec("drop table public.facts");
+  });
+
+  test("a correction that fails after its first step is undone completely", async () => {
+    const old = await add("lives in Jaipur");
+    await lite.exec(`create function public.boom() returns trigger language plpgsql as
+      $$ begin if new.body = 'boom' then raise exception 'boom'; end if; return new; end $$;
+      create trigger boom before insert on recallkit.facts for each row execute function public.boom()`);
+    await expect(store.replaceFact(mina, old.id, note("boom"), await vec("boom"))).rejects.toThrow(
+      "boom",
+    );
+    expect((await store.facts(mina, [old.id])).map((f) => f.state)).toEqual(["current"]);
+    await lite.exec("drop function public.boom cascade");
+  });
+
+  test("several stores learn and correct at the same time without doubles", async () => {
+    const others = Array.from({ length: 3 }, () => new PostgresStore(connect));
+    await Promise.all(others.map((other) => other.open(META)));
+    const all = [store, ...others];
+    const v = await vec("tea");
+    const added = await Promise.all(all.map((s) => s.addFactOnce(mina, note("likes tea"), v)));
+    expect(added.filter((r) => !r.duplicate)).toHaveLength(1);
+    const old = added[0]?.fact.id ?? "";
+    const results = await Promise.allSettled(
+      all.map((s, i) => s.replaceFact(mina, old, note(`likes coffee ${i}`), v)),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    await Promise.all(others.map((other) => other.close()));
+  });
+
+  test("programs that open an empty database together make the tables once", async () => {
+    await store.close();
+    await wipe(connect);
+    const all = Array.from({ length: 4 }, () => new PostgresStore(connect));
+    await Promise.all(all.map((s) => s.open(META)));
+    await all[0]?.addFact(mina, note("x"), await vec("x"));
+    expect(await all[3]?.exportAll(mina)).toHaveLength(1);
+    await Promise.all(all.map((s) => s.close()));
+  });
+
+  test("very long words, and text that looks like a search command, are stored and found", async () => {
+    const long = "東".repeat(3000);
+    const odd = `it's "x":* <-> a & !b \\ | ('); drop table recallkit.facts; -- $1`;
+    const [a, b] = [await add(long), await add(odd)];
+    const find = async (q: string) => (await store.keyword(mina, q, 5)).map((r) => r.id);
+    expect(await find(long)).toEqual([a.id]);
+    expect(await find(odd)).toEqual([b.id]);
+    for (const q of ["'", ":*", "\\", "<->", "()", "!", "\u0000"])
+      expect(await find(q)).toEqual([]);
+    await store.addMessages(mina, [{ role: "user", text: long }], "b");
+    expect(await store.searchMessages(mina, long, 5)).toHaveLength(1);
+  });
+
+  test("a rare word counts more than a frequent one", async () => {
+    for (let i = 0; i < 8; i++) await add(`tea number ${i}`);
+    const rare = await add("saffron");
+    const both = await add("saffron tea");
+    const ids = (await store.keyword(mina, "saffron tea", 10)).map((r) => r.id);
+    expect(new Set(ids.slice(0, 2))).toEqual(new Set([both.id, rare.id]));
+  });
+
+  test("a database from a newer version, or without a memory, is refused and not changed", async () => {
+    await lite.exec("update recallkit.meta set value = '999' where key = 'version'");
+    await expect(new PostgresStore(connect).open(META)).rejects.toThrow(/newer version/);
+    await store.close();
+    await wipe(connect);
+    await expect(new PostgresStore(connect).open()).rejects.toThrow(/no memory yet/);
+    const { rows } = await lite.query("select 1 from pg_namespace where nspname = 'recallkit'");
+    expect(rows).toEqual([]);
+  });
+
+  test("a database without pgvector says what to do", async () => {
+    await store.close();
+    await wipe(connect);
+    const db = await direct();
+    const without = async (): Promise<Database> => ({
+      ...db,
+      transaction: (work) =>
+        db.transaction((sql) =>
+          work({
+            query: (text, values) =>
+              text.includes("pg_extension")
+                ? Promise.resolve({ rows: [], count: 0 })
+                : sql.query(text, values),
+            exec: async (text) => {
+              if (text.includes("create extension")) throw new Error("permission denied");
+              return sql.exec(text);
+            },
+          }),
+        ),
+    });
+    await expect(new PostgresStore(without).open(META)).rejects.toThrow(/pgvector/);
+  });
+
+  test("a lost connection fails one call, and the next one works again", async () => {
+    await add("lives in Pune");
+    const first = await servePglite(lite);
+    const port = Number(first.getServerConn().split(":").at(-1));
+    const url = `postgres://postgres:s3cretWord@127.0.0.1:${port}/postgres`;
+    const far = new PostgresStore(() => connectPostgres(url));
+    await far.open(META);
+    expect(await far.exportAll(mina)).toHaveLength(1);
+    await first.stop();
+    for (const work of [() => far.exportAll(mina), () => far.forgetFact(mina, "x", "asked")]) {
+      const error = await work().catch((e) => e);
+      expect(safeMessage(error)).toMatch(/Postgres server cannot be reached/);
+      expect(safeMessage(error)).not.toContain("s3cretWord");
+    }
+    const second = await servePglite(lite, port);
+    expect(await far.exportAll(mina)).toHaveLength(1);
+    await far.close();
+    await second.stop();
+  });
+});
+
+test("problems with the address are explained without the password", async () => {
+  const messages = [];
+  for (const url of [
+    "postgres://me:s3cretWord@127.0.0.1:1/x",
+    "postgres://me:s3cretWord@nowhere.invalid/x",
+    "postgres://me:s3cretWord@127.0.0.1:notaport/x",
+    "s3cretWord",
+  ]) {
+    const error = await new PostgresStore(() => connectPostgres(url)).open(META).catch((e) => e);
+    expect(error, url).toBeInstanceOf(StoreError);
+    messages.push(error.message);
+  }
+  expect(messages.join("\n")).not.toContain("s3cretWord");
+  expect(messages[0]).toMatch(/cannot be reached \(ECONNREFUSED\)/);
+});
