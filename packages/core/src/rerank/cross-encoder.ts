@@ -1,3 +1,4 @@
+import { loadTransformers } from "../embed/runtime.ts";
 import type { Reranker } from "./types.ts";
 
 const MODEL = "Xenova/ms-marco-MiniLM-L-6-v2";
@@ -5,13 +6,11 @@ const MODEL = "Xenova/ms-marco-MiniLM-L-6-v2";
 /** A small model that reads query and document together, on this computer's CPU. */
 export function crossEncoder(modelsDir: string): Reranker {
   const load = async () => {
-    const { AutoModelForSequenceClassification, AutoTokenizer, env } = await import(
-      "@huggingface/transformers"
-    );
+    const { AutoModelForSequenceClassification, AutoTokenizer, env } = await loadTransformers();
     env.cacheDir = modelsDir;
     const [tokenizer, model] = await Promise.all([
       AutoTokenizer.from_pretrained(MODEL),
-      AutoModelForSequenceClassification.from_pretrained(MODEL, { dtype: "q8" }),
+      AutoModelForSequenceClassification.from_pretrained(MODEL, { dtype: "q8", device: "auto" }),
     ]);
     return { tokenizer, model };
   };

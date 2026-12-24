@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { StoreError, safeMessage } from "../../src/errors.ts";
 import { LlmState } from "../../src/llm/state.ts";
 import { SqliteStore } from "../../src/store/sqlite/store.ts";
 import { enableWal } from "../../src/store/sqlite/wal.ts";
@@ -194,4 +195,22 @@ test("switching to write-ahead logging is tried again when SQLite reports a lock
     },
   };
   expect(() => enableWal(broken as unknown as DatabaseSync, 5000)).toThrow("disk I/O error");
+});
+
+test("a file that cannot be used gives an error that names it and the reason", async () => {
+  const junk = join(dir, "junk.db");
+  writeFileSync(junk, "this is not a database ".repeat(100));
+  await expect(new SqliteStore(junk).open(META)).rejects.toThrow(StoreError);
+  await expect(new SqliteStore(junk).open(META)).rejects.toThrow(/junk\.db.*not a database/);
+  await expect(new SqliteStore(join(junk, "x.db")).open(META)).rejects.toThrow(StoreError);
+});
+
+test("database problems are described without what the user wrote", () => {
+  const sqlite = (errcode: number) =>
+    Object.assign(new Error("private words"), { code: "ERR_SQLITE_ERROR", errcode });
+  expect(safeMessage(sqlite(5))).toMatch(/busy/);
+  expect(safeMessage(sqlite(13))).toMatch(/full/);
+  expect(safeMessage(sqlite(2067))).toBeUndefined();
+  expect(safeMessage(new TypeError("private words"))).toBeUndefined();
+  expect(safeMessage(new StoreError("fine"))).toBe("fine");
 });

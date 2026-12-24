@@ -27,7 +27,8 @@ export type ExportOptions = { audit?: boolean };
  * Facts written with a session are visible only when the same session is given.
  */
 export interface Store {
-  open(meta: { embedModel: string; embedDim: number }): Promise<void>;
+  /** Without `meta`, for commands that need no vectors: opens an existing database as it is. */
+  open(meta?: { embedModel: string; embedDim: number }): Promise<void>;
   addFact(scope: Scope, fact: NewFact, vector: Float32Array): Promise<Fact>;
   /** Like `addFact`, but returns the stored fact if `findSame` finds one, also under simultaneous calls. */
   addFactOnce(

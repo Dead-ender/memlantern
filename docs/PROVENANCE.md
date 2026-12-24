@@ -11,17 +11,18 @@ and fixtures are written for this project from its own design and public documen
 | TypeScript            | 7.1.2   | npm `typescript`     | Apache-2.0        |
 | Biome                 | 2.6.12  | npm `@biomejs/biome` | MIT OR Apache-2.0 |
 | Vitest                | 5.1.2   | npm `vitest`         | MIT               |
+| rolldown              | 1.6.0   | npm `rolldown`       | MIT               |
 | Node type definitions | 24.19.5 | npm `@types/node`    | MIT               |
 
 Indirect packages are pinned in the lock files. Most are MIT, Apache-2.0, ISC or BSD. The exceptions:
-Lightning CSS (MPL-2.0, through Vitest, development only) and libvips (LGPL-3.0-or-later, through
-transformers.js and `sharp`, to be removed before anything ships).
+Lightning CSS (MPL-2.0, through Vitest) and libvips (LGPL-3.0-or-later, through transformers.js and
+`sharp`). Both are used in development only: the build leaves them out. The built package includes the licence
+texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 
 ## Eval and spike dependencies (not shipped so far)
 
 | Piece                  | Version | Source                                                    | Licence                   |
 | ---------------------- | ------- | --------------------------------------------------------- | ------------------------- |
-| MCP TypeScript SDK     | 1.32.3  | npm `@modelcontextprotocol/sdk`                           | MIT                       |
 | Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0 |
 | Zod                    | 4.6.7   | npm `zod`                                                 | MIT                       |
 | Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/spikes/mem0`    | Apache-2.0                |
@@ -38,12 +39,14 @@ transformers.js and `sharp`, to be removed before anything ships).
 
 ## Shipped dependencies
 
-| Piece             | Version | Source                          | Licence                                                                |
-| ----------------- | ------- | ------------------------------- | ---------------------------------------------------------------------- |
-| Zod               | 4.6.7   | npm `zod`                       | MIT                                                                    |
-| OpenTelemetry API | 1.10.0  | npm `@opentelemetry/api`        | Apache-2.0                                                             |
-| sqlite-vec        | 0.1.9   | npm `sqlite-vec`                | MIT OR Apache-2.0                                                      |
-| transformers.js   | 4.3.2   | npm `@huggingface/transformers` | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
+| Piece                          | Version                       | Source                          | Licence                                                                |
+| ------------------------------ | ----------------------------- | ------------------------------- | ---------------------------------------------------------------------- |
+| Zod                            | 4.6.7                         | npm `zod`                       | MIT                                                                    |
+| OpenTelemetry API              | 1.10.0                        | npm `@opentelemetry/api`        | Apache-2.0                                                             |
+| MCP TypeScript SDK             | 1.32.3                        | npm `@modelcontextprotocol/sdk` | MIT                                                                    |
+| ONNX Runtime Web (WebAssembly) | 1.31.0-dev.20260914-8d85527a0 | npm `onnxruntime-web`           | MIT                                                                    |
+| sqlite-vec                     | 0.1.9                         | npm `sqlite-vec`                | MIT OR Apache-2.0                                                      |
+| transformers.js                | 4.3.2                         | npm `@huggingface/transformers` | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
 
 ## Datasets and algorithms
 

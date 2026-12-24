@@ -7,7 +7,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@recallkit/core": "0.0.0"
+    "@recallkit/core": "0.1.0"
   },
   "devDependencies": {
     "@huggingface/transformers": "4.3.2",

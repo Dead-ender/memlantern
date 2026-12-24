@@ -29,6 +29,9 @@ export type IngestResult = {
   repeated: boolean;
 };
 
+/** Called after each part of the conversation, with the number of messages. */
+export type Progress = (done: number, total: number) => void;
+
 type Options = {
   store: Store;
   embedder: Embedder;
@@ -126,8 +129,15 @@ export class Ingester {
     this.#options = options;
   }
 
-  ingest(scope: Scope, messages: NewMessage[], batchKey?: string): Promise<IngestResult> {
-    const result = this.#queue.then(() => new Run(this.#options, scope).ingest(messages, batchKey));
+  ingest(
+    scope: Scope,
+    messages: NewMessage[],
+    batchKey?: string,
+    onProgress?: Progress,
+  ): Promise<IngestResult> {
+    const result = this.#queue.then(() =>
+      new Run(this.#options, scope).ingest(messages, batchKey, onProgress),
+    );
     this.#queue = result.catch(() => undefined);
     return result;
   }
@@ -153,7 +163,11 @@ class Run {
     this.#scope = scope;
   }
 
-  async ingest(input: NewMessage[], batchKey?: string): Promise<IngestResult> {
+  async ingest(
+    input: NewMessage[],
+    batchKey?: string,
+    onProgress?: Progress,
+  ): Promise<IngestResult> {
     const result = this.#result;
     const secret = credentialMessages(input.map((message) => message.text));
     const kept = input.filter(
@@ -203,6 +217,7 @@ class Run {
     for (const size of split(said)) {
       await this.#part(said, start, start + size);
       start += size;
+      onProgress?.(start, said.length);
     }
     await this.#store.saveBatch(this.#scope, key, {
       added: result.added,

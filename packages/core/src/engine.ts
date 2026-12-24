@@ -4,7 +4,7 @@ import { ollamaEmbedder, openAiEmbedder } from "./embed/http.ts";
 import { localEmbedder } from "./embed/local.ts";
 import type { Embedder } from "./embed/types.ts";
 import { ConfigError, InvalidInputError } from "./errors.ts";
-import { Ingester, type IngestResult } from "./extract/ingest.ts";
+import { Ingester, type IngestResult, type Progress } from "./extract/ingest.ts";
 import { LlmClient } from "./llm/client.ts";
 import { crossEncoder } from "./rerank/cross-encoder.ts";
 import { llmReranker } from "./rerank/llm.ts";
@@ -104,6 +104,7 @@ export class Engine {
   readonly #options: EngineOptions;
   readonly #store: Store;
   readonly #ingester: Ingester | undefined;
+  readonly #others = new Map<string, Engine>();
 
   constructor(options: EngineOptions) {
     assertScope(options);
@@ -118,6 +119,20 @@ export class Engine {
         compareMin: options.compareMin ?? COMPARE_MIN,
         onWarning: options.onWarning ?? (() => undefined),
       });
+  }
+
+  /** The same memory for another owner. It shares everything with this engine, so close only this one. */
+  withOwner(owner: string): Engine {
+    const known = this.#others.get(owner);
+    if (known) return known;
+    const engine = new Engine({ ...this.#options, owner });
+    this.#others.set(owner, engine);
+    return engine;
+  }
+
+  /** Loads the embedding model now, so that the first call does not have to wait for it. */
+  async warmUp(): Promise<void> {
+    await this.#options.embedder.embed(["warm up"], "query");
   }
 
   #scope(session?: string): Scope {
@@ -195,7 +210,7 @@ export class Engine {
   }
 
   /** Learns lasting facts from a conversation. Needs an LLM. */
-  ingest(input: z.input<typeof IngestInput>): Promise<IngestResult> {
+  ingest(input: z.input<typeof IngestInput>, onProgress?: Progress): Promise<IngestResult> {
     return withSpan("ingest", {}, async (set) => {
       const { messages, session, batchKey } = check(IngestInput, input);
       if (!this.#ingester) {
@@ -204,7 +219,7 @@ export class Engine {
         );
       }
       const list = messages.map(({ at, ...rest }) => (at === undefined ? rest : { ...rest, at }));
-      const result = await this.#ingester.ingest(this.#scope(session), list, batchKey);
+      const result = await this.#ingester.ingest(this.#scope(session), list, batchKey, onProgress);
       set({ count: messages.length, llm_calls: result.llmCalls });
       return result;
     });
