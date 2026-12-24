@@ -300,6 +300,16 @@ export function createEmbedder(config: Config): Promise<Embedder> {
   return localEmbedder(model, modelsDir);
 }
 
+/** Shows the embedding model as a step of its own in traces. */
+function timed(embedder: Embedder): Embedder {
+  return {
+    id: embedder.id,
+    dim: embedder.dim,
+    embed: (texts, kind) =>
+      withSpan("embed", { count: texts.length }, () => embedder.embed(texts, kind)),
+  };
+}
+
 /** Builds an engine from settings. Closing it also closes the store and the LLM client. */
 export async function openEngine(
   config: Config,
@@ -308,7 +318,7 @@ export async function openEngine(
   if (config.rerank === "llm" && !config.llm) {
     throw new ConfigError("RECALLKIT_RERANK=llm also needs LLM_MODELS");
   }
-  const embedder = await createEmbedder(config);
+  const embedder = timed(await createEmbedder(config));
   const store = createStore(config);
   await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
   let llm: LlmClient | undefined;

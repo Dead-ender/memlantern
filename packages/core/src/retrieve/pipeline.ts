@@ -1,6 +1,7 @@
 import type { Embedder } from "../embed/types.ts";
 import type { Reranker } from "../rerank/types.ts";
 import type { Ranked, Store } from "../store/types.ts";
+import { withSpan } from "../telemetry.ts";
 import type { Fact, Scope } from "../types.ts";
 import { aboutTheUser } from "./person.ts";
 import { rrf } from "./rrf.ts";
@@ -108,7 +109,9 @@ async function rerank(
 ): Promise<Recalled[]> {
   if (found.length < 2) return found;
   try {
-    const scores = await reranker.score(query, found.map(factText));
+    const scores = await withSpan("rerank", { count: found.length }, () =>
+      reranker.score(query, found.map(factText)),
+    );
     if (scores.length !== found.length || !scores.every(Number.isFinite)) {
       throw new Error("wrong number of scores");
     }

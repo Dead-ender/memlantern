@@ -100,6 +100,11 @@ RECALLKIT_STORE=postgres RECALLKIT_PG_URL=postgres://user:password@localhost/myd
   keeps for itself can still hold the old text for a while.
 - There is no command yet that moves a memory from SQLite to Postgres.
 
+## Finding slow steps
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` (for example `http://localhost:4318`) to send traces to any OpenTelemetry collector. They hold
+the names of the steps, how long each took and a few counts, never what you wrote. Without this setting nothing is sent.
+
 ## HTTP
 
 ```bash
