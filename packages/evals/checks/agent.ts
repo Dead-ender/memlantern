@@ -1,6 +1,6 @@
 // Real-model check: an agent uses the built server over stdio, in separate sessions with a fresh chat each time.
 // Run: npm run build, then
-//   LLM_BASE_URL=http://localhost:11434/v1 LLM_MODELS=qwen3.5-16k node checks/agent.ts
+//   LLM_BASE_URL=http://localhost:11434/v1 LLM_MODELS=qwen3.5-16k node checks/agent.ts [postgres]
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +8,21 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { type ChatMessage, LlmClient, loadConfig } from "@recallkit/core";
+import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 
 const { llm: config } = loadConfig();
 if (!config) throw new Error("Set LLM_MODELS");
 const dir = mkdtempSync(join(tmpdir(), "agent-check-"));
 const llm = new LlmClient({ ...config, stateDir: join(dir, "llm") });
 const cli = new URL("../../server/dist/cli.js", import.meta.url).pathname;
+const lite = process.argv[2] === "postgres" ? (await startPglite()).lite : undefined;
+const postgres = lite && (await servePglite(lite));
+const storeEnv: Record<string, string> = postgres
+  ? {
+      RECALLKIT_STORE: "postgres",
+      RECALLKIT_PG_URL: `postgres://postgres:x@${postgres.getServerConn()}/postgres`,
+    }
+  : {};
 const MAX_STEPS = 10;
 let requests = 0;
 
@@ -26,6 +35,7 @@ async function session(text: string): Promise<Session> {
     PATH: process.env.PATH ?? "",
     HOME: dir,
     RECALLKIT_EMBED: process.env.RECALLKIT_EMBED ?? "ollama",
+    ...storeEnv,
   };
   await client.connect(
     new StdioClientTransport({ command: process.execPath, args: [cli], env, stderr: "ignore" }),
@@ -87,6 +97,8 @@ const past = await session("Where did I live before my last move?");
 const forget = await session("Please forget that I play the sitar.");
 const after = await session("Do I play an instrument?");
 llm.close();
+await postgres?.stop();
+await lite?.close();
 rmSync(dir, { recursive: true });
 
 const used = (s: Session, name: string) =>

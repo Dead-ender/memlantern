@@ -85,6 +85,7 @@ test("steps arrive with their order and duration, and without a word of the user
   const all = received.join("\n");
   expect(all).not.toMatch(/Quixotina|Zanzibarland|Tiger|password/i);
   expect(all).not.toContain(dir);
+  expect(all).toContain('"service.version"');
   const spans = received.flatMap((body) =>
     JSON.parse(body).resourceSpans.flatMap((r: { scopeSpans: { spans: object[] }[] }) =>
       r.scopeSpans.flatMap((s) => s.spans),
@@ -108,9 +109,18 @@ test("nothing is sent without the setting", async () => {
   expect(received).toEqual([]);
 });
 
-test("a collector that never answers does not disturb the memory", async () => {
+test("a collector that never answers does not keep the server from stopping", async () => {
   answer = (path) => path !== "/v1/traces";
-  expect(await use({ OTEL_EXPORTER_OTLP_ENDPOINT: base })).toBeLessThan(5000);
+  const child = spawn(process.execPath, [CLI], { env: env({ OTEL_EXPORTER_OTLP_ENDPOINT: base }) });
+  await new Promise<void>((ready) => {
+    child.stderr.on("data", (chunk) => String(chunk).includes("traces are on") && ready());
+  });
+  // The model is loaded at the start, which is a step to report.
+  await new Promise((done) => setTimeout(done, 300));
+  const started = performance.now();
+  child.stdin.end();
+  expect(await new Promise((done) => child.on("close", done))).toBe(0);
+  expect(performance.now() - started).toBeLessThan(4000);
 });
 
 test("an unusable address is reported, and the server works", async () => {

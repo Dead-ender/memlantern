@@ -35,3 +35,15 @@ export async function servePglite(lite: PGlite, port = 0) {
   await server.start();
   return server;
 }
+
+/**
+ * The server in RECALLKIT_TEST_PG_URL, if there is one. The tests delete its schema "recallkit", which could be
+ * somebody's memory, so the name of the database must contain "test".
+ */
+export function testServer(url = process.env.RECALLKIT_TEST_PG_URL): string | undefined {
+  if (!url) return undefined;
+  if (!/test/i.test(new URL(url).pathname)) {
+    throw new Error('The database in RECALLKIT_TEST_PG_URL must have "test" in its name');
+  }
+  return url;
+}

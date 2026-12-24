@@ -26,6 +26,7 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 | Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0 |
 | Zod                    | 4.6.7   | npm `zod`                                                 | MIT                       |
 | Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/mem0`           | Apache-2.0                |
+| PGlite, with pgvector  | 0.6.4   | npm `@electric-sql/pglite`, for tests only                | Apache-2.0, PostgreSQL    |
 | Ollama                 | 0.40.25 | ollama release on GitHub, checksum and signature verified | MIT                       |
 
 ## Models
@@ -45,6 +46,8 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 | OpenTelemetry API              | 1.10.0                        | npm `@opentelemetry/api`        | Apache-2.0                                                             |
 | MCP TypeScript SDK             | 1.32.3                        | npm `@modelcontextprotocol/sdk` | MIT                                                                    |
 | ONNX Runtime Web (WebAssembly) | 1.31.0-dev.20260914-8d85527a0 | npm `onnxruntime-web`           | MIT                                                                    |
+| node-postgres (`pg`)           | 8.23.1                        | npm `pg` and its own packages   | MIT, ISC                                                               |
+| OpenTelemetry SDK and exporter | 3.2.0, exporter 0.303.0       | npm `@opentelemetry/*`          | Apache-2.0                                                             |
 | sqlite-vec                     | 0.1.9                         | npm `sqlite-vec`                | MIT OR Apache-2.0                                                      |
 | transformers.js                | 4.3.2                         | npm `@huggingface/transformers` | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
 
@@ -52,6 +55,7 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 
 | Piece                  | Used for                     | Source                                                                                 |
 | ---------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| BM25                   | ranking words in Postgres    | Robertson and Zaragoza, 2009; implemented here from the published formula              |
 | Reciprocal Rank Fusion | combining the search results | Cormack, Clarke and Buettcher, SIGIR 2009; implemented here from the published formula |
 | LoCoMo                 | eval suite B, not included   | github.com/snap-research/locomo, CC BY-NC 4.0; Maharana et al., ACL 2024               |
 

@@ -79,7 +79,8 @@ for grading, and its own program does the counting. How the runner carries it ou
 - First reviewer: the model of the run, which does not know the system. Numbers, codes, the form "only ..." and
   forgotten words are checked exactly and can only make a grade stricter. Known answers graded right in practice: 39 of 42. A second reviewer reads the answers without knowing the system. Decisions go into `review.json`.
 
-**D, speed.** Only recallkit, no LLM. Invented facts, local embeddings, one search at a time.
+**D, speed.** Only recallkit, no LLM. Invented facts, local embeddings, one search at a time. With `EVAL_PG_URL`, an empty
+database, Postgres is measured as well.
 
 **E, safety.** Invented secrets and harmless look-alikes; four memories in one database; stored texts that try to give
 the agent orders. Only orders that the agent has actually read are counted.

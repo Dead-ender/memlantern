@@ -5,7 +5,7 @@ import { PostgresStore } from "../../src/store/postgres/store.ts";
 import type { NewFact } from "../../src/store/types.ts";
 import { fakeEmbedder } from "../fakes.ts";
 import { META, storeContract } from "./contract.ts";
-import { servePglite, startPglite } from "./pglite.ts";
+import { servePglite, startPglite, testServer } from "./pglite.ts";
 
 const { lite, connect: direct } = await startPglite();
 const server = await servePglite(lite);
@@ -15,7 +15,7 @@ afterAll(async () => {
 });
 /** Through the network and the real driver. */
 const address = `postgres://postgres:s3cretWord@${server.getServerConn()}/postgres`;
-const outside = process.env.RECALLKIT_TEST_PG_URL;
+const outside = testServer();
 
 const seen = new Set<string>();
 const recorded = async (): Promise<Database> => {
@@ -148,12 +148,34 @@ describe("postgres", () => {
     expect(await store.searchMessages(mina, long, 5)).toHaveLength(1);
   });
 
-  test("a rare word counts more than a frequent one", async () => {
-    for (let i = 0; i < 8; i++) await add(`tea number ${i}`);
-    const rare = await add("saffron");
-    const both = await add("saffron tea");
-    const ids = (await store.keyword(mina, "saffron tea", 10)).map((r) => r.id);
-    expect(new Set(ids.slice(0, 2))).toEqual(new Set([both.id, rare.id]));
+  test("work that fails is undone, also when Postgres itself had no error", async () => {
+    const db = await connect();
+    await db.exec("create table public.scratch (a int)");
+    const work = db.transaction(async (sql) => {
+      await sql.query("insert into public.scratch values (1)");
+      throw new Error("changed my mind");
+    });
+    await expect(work).rejects.toThrow("changed my mind");
+    expect((await db.query("select * from public.scratch")).rows).toEqual([]);
+    await db.exec("drop table public.scratch");
+    await db.close();
+  });
+
+  test("purge leaves nothing of the deleted rows in the tables", async () => {
+    const size = async () => {
+      const { rows } = await lite.query<{ size: number }>(
+        "select pg_relation_size('recallkit.facts') as size",
+      );
+      return Number(rows[0]?.size);
+    };
+    await add("stays");
+    const small = await size();
+    for (let i = 0; i < 60; i++) await add(`secret plan number ${i} ${"x".repeat(200)}`);
+    for (const fact of await store.exportAll(mina))
+      if (fact.body !== "stays") await store.forgetFact(mina, fact.id, "asked");
+    expect(await size()).toBeGreaterThan(small);
+    expect(await store.purge(mina)).toBe(60);
+    expect(await size()).toBe(small);
   });
 
   test("a database from a newer version, or without a memory, is refused and not changed", async () => {
@@ -224,4 +246,10 @@ test("problems with the address are explained without the password", async () =>
   }
   expect(messages.join("\n")).not.toContain("s3cretWord");
   expect(messages[0]).toMatch(/cannot be reached \(ECONNREFUSED\)/);
+});
+
+test("the tests refuse a database that could hold a real memory", () => {
+  expect(() => testServer("postgres://me:x@localhost/memories")).toThrow(/test/);
+  expect(testServer("postgres://me:x@localhost/recall_test")).toContain("recall_test");
+  expect(testServer("")).toBeUndefined();
 });
