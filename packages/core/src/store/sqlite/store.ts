@@ -408,51 +408,84 @@ export class SqliteStore implements Store {
     return row ? toFact(row) : null;
   }
 
-  async forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean> {
+  async findFact(scope: Scope, id: string): Promise<Fact | null> {
+    const row = this.#get(
+      `select ${FACT} from facts f where f.id = ? and f.owner = ? and f.namespace = ?`,
+      id,
+      scope.owner,
+      scope.namespace,
+    );
+    return row ? toFact(row) : null;
+  }
+
+  async forgetPart(
+    scope: Scope,
+    id: string,
+    why: ForgetReason,
+    keep: string,
+    vector: Float32Array,
+  ): Promise<Fact | null> {
+    const bytes = this.#bytes(vector);
+    const old = await this.findFact(scope, id);
     return this.#transaction(() => {
-      const target = this.#get(
-        "select num, state from facts where id = ? and owner = ? and namespace = ?",
-        id,
-        scope.owner,
-        scope.namespace,
-      );
-      if (!target || target.state === "forgotten") return false;
-      const nums =
-        why === "wrong"
-          ? [Number(target.num)]
-          : this.#all(
-              `with recursive older (num, replaces) as (
+      if (!old || !this.#forget(scope, id, why, "current")) return null;
+      const { subject, kind, session } = old;
+      const { owner, namespace } = scope;
+      const home = session === null ? { owner, namespace } : { owner, namespace, session };
+      const part: NewFact = { subject, body: keep, kind, origin: "stated" };
+      return this.#same(home, subject, keep) ?? this.#insert(home, session, part, null, bytes);
+    });
+  }
+
+  async forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean> {
+    return this.#transaction(() => this.#forget(scope, id, why));
+  }
+
+  /** With `only`, facts in another state are left alone. */
+  #forget(scope: Scope, id: string, why: ForgetReason, only?: FactState): boolean {
+    const target = this.#get(
+      "select num, state from facts where id = ? and owner = ? and namespace = ?",
+      id,
+      scope.owner,
+      scope.namespace,
+    );
+    if (!target || target.state === "forgotten") return false;
+    if (only !== undefined && target.state !== only) return false;
+    const nums =
+      why === "wrong"
+        ? [Number(target.num)]
+        : this.#all(
+            `with recursive older (num, replaces) as (
                  select num, replaces from facts where id = ?1 and owner = ?2 and namespace = ?3
                  union
                  select f.num, f.replaces from facts f join older o on f.id = o.replaces
                  where f.owner = ?2 and f.namespace = ?3
                ) select num from older`,
-              id,
-              scope.owner,
-              scope.namespace,
-            ).map((row) => Number(row.num));
-      // The same words can be stored a second time as something outdated. They have to go as well.
-      const copies = this.#all(
-        `select num from facts where owner = ? and namespace = ? and state = 'replaced'
+            id,
+            scope.owner,
+            scope.namespace,
+          ).map((row) => Number(row.num));
+    // The same words can be stored a second time as something outdated. They have to go as well.
+    const copies = this.#all(
+      `select num from facts where owner = ? and namespace = ? and state = 'replaced'
          and same_key in (select same_key from facts where num in (select value from json_each(?)))`,
-        scope.owner,
-        scope.namespace,
-        JSON.stringify(nums),
-      ).map((row) => Number(row.num));
-      const at = new Date(this.#now()).toISOString();
-      for (const num of new Set([...nums, ...copies])) {
-        this.#setState(num, "forgotten");
-        this.#run(
-          `update facts set forgotten_at = coalesce(forgotten_at, ?), forgotten_why = coalesce(forgotten_why, ?)
+      scope.owner,
+      scope.namespace,
+      JSON.stringify(nums),
+    ).map((row) => Number(row.num));
+    const at = new Date(this.#now()).toISOString();
+    for (const num of new Set([...nums, ...copies])) {
+      this.#setState(num, "forgotten");
+      this.#run(
+        `update facts set forgotten_at = coalesce(forgotten_at, ?), forgotten_why = coalesce(forgotten_why, ?)
            where num = ?`,
-          at,
-          why,
-          num,
-        );
-        this.#hideSources(scope, num);
-      }
-      return true;
-    });
+        at,
+        why,
+        num,
+      );
+      this.#hideSources(scope, num);
+    }
+    return true;
   }
 
   async purge(scope: Scope): Promise<number> {

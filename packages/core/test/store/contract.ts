@@ -261,6 +261,23 @@ export function storeContract(
       expect(row?.forgottenAt).toBeTruthy();
     });
 
+    test("a part is kept only from a current fact of the same owner and namespace", async () => {
+      const v1 = await add(mina, "Eli", "sings, lives in Agra");
+      const v2 = await replace(mina, v1, "sings, lives in Pune");
+      const keep = async (scope: Scope, id: string) =>
+        store.forgetPart(scope, id, "asked", "sings", await vec("Eli sings"));
+      const other = { owner: "tom", namespace: "home" };
+      expect(await store.findFact(other, v2.id)).toBeNull();
+      expect(await store.findFact({ ...mina, namespace: "work" }, v2.id)).toBeNull();
+      expect(await store.findFact(mina, v1.id)).toMatchObject({ state: "replaced" });
+      expect(await keep(other, v2.id)).toBeNull();
+      expect(await keep(mina, v1.id)).toBeNull();
+      expect(await words(mina, "Pune")).toEqual([v2.id]);
+      expect(await keep(mina, v2.id)).toMatchObject({ body: "sings", state: "current" });
+      expect(await keep(mina, v2.id)).toBeNull();
+      expect(await words(mina, "sings", 5, { includeReplaced: true })).toHaveLength(1);
+    });
+
     test("forgetting also reaches outdated copies with the same words, but not current ones elsewhere", async () => {
       for (const why of ["asked", "wrong"] as const) {
         const scope = { owner: "mina", namespace: why };

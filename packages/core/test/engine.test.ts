@@ -246,3 +246,86 @@ test("recall over 1,000 facts stays under 50 ms at p95", async () => {
   times.sort((a, b) => a - b);
   expect(times[56]).toBeLessThan(50);
 });
+
+describe("forgetting a part of a fact", () => {
+  const body = "works for Pelican, office on the 7th floor";
+  const keep = "has an office on the 7th floor";
+  const states = async (engine: Engine) =>
+    (await engine.export({ audit: true })).facts.map((f) => [f.body, f.state]);
+
+  test("the rest stays as a fact of its own, with nothing that leads back", async () => {
+    const engine = make();
+    const { fact } = await engine.remember({ subject: "user", fact: body, kind: "event" });
+    const result = await engine.forget({ id: fact.id, keep });
+    expect(result).toMatchObject({
+      forgotten: true,
+      kept: { subject: "user", body: keep, kind: "event", state: "current", replaces: null },
+    });
+    expect(await states(engine)).toEqual([
+      [body, "forgotten"],
+      [keep, "current"],
+    ]);
+    const found = await engine.recall({ query: "Pelican office", includeReplaced: true });
+    expect(found.map((f) => f.body)).toEqual([keep]);
+    await engine.purge();
+    expect(await states(engine)).toEqual([[keep, "current"]]);
+  });
+  test("what is kept must leave something out, and must not be a secret", async () => {
+    const engine = make();
+    const { fact } = await engine.remember({ subject: "user", fact: body });
+    for (const bad of [body, body.toUpperCase(), `${body} in the tower`])
+      await expect(engine.forget({ id: fact.id, keep: bad })).rejects.toThrow(InvalidInputError);
+    await expect(engine.forget({ id: fact.id, keep: "password: Tiger@99" })).rejects.toThrow(
+      CredentialRefusedError,
+    );
+    // Nothing is forgotten when the request is refused.
+    expect(await states(engine)).toEqual([[body, "current"]]);
+  });
+  test("a mistake in the newest version leaves the earlier one in the history", async () => {
+    const engine = make();
+    const { fact: first } = await engine.remember({ subject: "user", fact: "works for Heron" });
+    const { fact } = await engine.remember({ subject: "user", fact: body, replaces: first.id });
+    await engine.forget({ id: fact.id, keep, why: "wrong" });
+    expect(await states(engine)).toEqual([
+      ["works for Heron", "replaced"],
+      [body, "forgotten"],
+      [keep, "current"],
+    ]);
+  });
+  test("a part that is already stored is not stored twice", async () => {
+    const engine = make();
+    const old = await engine.remember({ subject: "user", fact: keep });
+    const { fact } = await engine.remember({ subject: "user", fact: body });
+    expect((await engine.forget({ id: fact.id, keep })).kept?.id).toBe(old.fact.id);
+    expect(await states(engine)).toHaveLength(2);
+  });
+  test("nothing outdated becomes true again, and an unknown id keeps nothing", async () => {
+    const engine = make();
+    const { fact } = await engine.remember({ subject: "user", fact: body });
+    await engine.remember({ subject: "user", fact: "is retired", replaces: fact.id });
+    await expect(engine.forget({ id: fact.id, keep })).rejects.toThrow(/outdated/);
+    expect(await engine.forget({ id: "nope", keep })).toEqual({ forgotten: false });
+    await engine.forget({ id: fact.id });
+    expect(await engine.forget({ id: fact.id, keep })).toEqual({ forgotten: false });
+    expect(await states(engine)).toHaveLength(2);
+  });
+  test("it stays in its session, and other owners cannot reach it", async () => {
+    const engine = make();
+    const { fact } = await engine.remember({ subject: "user", fact: body, session: "s1" });
+    expect(await engine.withOwner("other").forget({ id: fact.id, keep })).toEqual({
+      forgotten: false,
+    });
+    expect((await engine.forget({ id: fact.id, keep })).kept?.session).toBe("s1");
+    expect(await engine.recall({ query: "office" })).toEqual([]);
+  });
+});
+
+test("a fact cannot replace itself: that is a correction in which the new words are missing", async () => {
+  const engine = make();
+  const { fact } = await engine.remember({ subject: "user", fact: "plays the drums" });
+  const again = { subject: "User", fact: "Plays the  drums", replaces: fact.id };
+  await expect(engine.remember(again)).rejects.toThrow(/the new fact/);
+  expect((await engine.export()).facts).toMatchObject([{ id: fact.id, state: "current" }]);
+  await engine.remember({ subject: "user", fact: "plays the bass", replaces: fact.id });
+  expect((await engine.export()).facts.map((f) => f.state)).toEqual(["replaced", "current"]);
+});

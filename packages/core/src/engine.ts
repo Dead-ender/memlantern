@@ -12,6 +12,7 @@ import type { Reranker } from "./rerank/types.ts";
 import { factText, type Recalled, type Retriever, retrieve } from "./retrieve/pipeline.ts";
 import { assertSafeFact, assertScope } from "./safety/guard.ts";
 import { SqliteStore } from "./store/sqlite/store.ts";
+import { containsWords, sameKey } from "./store/text.ts";
 import type { NewLink, Store } from "./store/types.ts";
 import { withSpan } from "./telemetry.ts";
 import type { Fact, Message, Scope } from "./types.ts";
@@ -66,6 +67,8 @@ const RecallInput = z.object({
 const ForgetInput = z.object({
   id: z.string().min(1),
   why: z.enum(["asked", "wrong"]).default("asked"),
+  /** The part of the fact that stays, as a complete fact without the subject. */
+  keep: text(4000).optional(),
 });
 
 const IngestInput = z.object({
@@ -158,6 +161,12 @@ export class Engine {
         const same = await this.#store.findSame(scope, subject, body);
         if (same) return { fact: same, duplicate: true, similar: [] };
       }
+      const old = replaces === undefined ? null : await this.#store.findFact(scope, replaces);
+      if (old?.state === "current" && sameKey(old.subject, old.body) === sameKey(subject, body)) {
+        throw new InvalidInputError(
+          "This is word for word the fact that it should replace. Write the new fact, the one that is true now.",
+        );
+      }
       const [vector] = await this.#options.embedder.embed(
         [factText({ subject, body })],
         "document",
@@ -231,10 +240,32 @@ export class Engine {
     return this.#store.searchMessages(this.#scope(session), query, limit);
   }
 
-  forget(input: z.input<typeof ForgetInput>): Promise<{ forgotten: boolean }> {
+  /** With `keep`, only a part is forgotten: the rest is stored as a new fact with the same subject. */
+  forget(input: z.input<typeof ForgetInput>): Promise<{ forgotten: boolean; kept?: Fact }> {
     return withSpan("forget", {}, async () => {
-      const { id, why } = check(ForgetInput, input);
-      return { forgotten: await this.#store.forgetFact(this.#scope(), id, why) };
+      const { id, why, keep } = check(ForgetInput, input);
+      const scope = this.#scope();
+      if (keep === undefined) return { forgotten: await this.#store.forgetFact(scope, id, why) };
+
+      const old = await this.#store.findFact(scope, id);
+      if (!old || old.state === "forgotten") return { forgotten: false };
+      if (old.state !== "current") {
+        throw new InvalidInputError(
+          "That fact is outdated, so no part of it can be kept as true. Leave keep out.",
+        );
+      }
+      if (containsWords(keep, old.body)) {
+        throw new InvalidInputError(
+          "keep still says everything. Write only the part that the user wants to keep.",
+        );
+      }
+      assertSafeFact(old.subject, keep);
+      const [vector] = await this.#options.embedder.embed(
+        [factText({ subject: old.subject, body: keep })],
+        "document",
+      );
+      const kept = await this.#store.forgetPart(scope, id, why, keep, vector ?? new Float32Array());
+      return kept ? { forgotten: true, kept } : { forgotten: false };
     });
   }
 

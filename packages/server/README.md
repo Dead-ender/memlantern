@@ -46,7 +46,7 @@ your computer unless you choose a hosted model.
 | ---------------- | ------------------------------------------------------------------------------ |
 | `remember`       | Stores a fact, or corrects one with `replaces`                                 |
 | `recall`         | Finds facts by meaning and by words, with the sentence they were learned from  |
-| `forget`         | Forgets a fact, so that it never comes back                                    |
+| `forget`         | Forgets a fact, or only a part of it, so that it never comes back              |
 | `ingest`         | Learns the lasting facts of a whole conversation. Needs an LLM, see below      |
 | `search_history` | Finds messages of conversations that were added with `ingest`                  |
 | `export`         | Returns all current and replaced facts. Also the resource `recallkit://export` |
