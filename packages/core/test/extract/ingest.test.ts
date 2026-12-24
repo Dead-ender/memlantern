@@ -170,6 +170,43 @@ describe("learning facts", () => {
     await engine.ingest({ messages: say("I live in Jaipur", "hm", "sorry, Pune") });
     expect(await bodies()).toEqual(["lives in Pune"]);
   });
+  test("facts from one message do not replace each other, but can still correct older ones", async () => {
+    facts(fact("user", "works as a baker", 1));
+    await engine.ingest({ messages: say("I am a baker") });
+    facts(fact("user", "works as a biologist", 1), fact("user", "works there since Monday", 1));
+    replies.conflict.push(
+      { verdict: "replaces", note: 1 },
+      // The model takes the detail for a newer value of the job.
+      { verdict: "replaces", note: 1 },
+    );
+    await engine.ingest({ messages: say("I work as a biologist since Monday") });
+    expect((await bodies()).sort()).toEqual(["works as a biologist", "works there since Monday"]);
+  });
+  test("after a wrong answer about the same message, the older facts are compared again", async () => {
+    facts(fact("user", "lives in Jaipur", 1));
+    await engine.ingest({ messages: say("I live in Jaipur") });
+    facts(fact("user", "lives in a flat", 1), fact("user", "lives in Pune", 1));
+    replies.conflict.push(
+      { verdict: "independent", note: null },
+      async () => {
+        const notes = sent.at(-1)?.text ?? "";
+        return {
+          verdict: "replaces",
+          note: Number(/Note (\d): "user: lives in a flat"/.exec(notes)?.[1]),
+        };
+      },
+      { verdict: "replaces", note: 1 },
+    );
+    await engine.ingest({ messages: say("I live in a flat in Pune now") });
+    expect(sent.filter((s) => s.kind === "conflict").at(-1)?.text).not.toContain("flat");
+    expect((await bodies()).sort()).toEqual(["lives in Pune", "lives in a flat"]);
+  });
+  test("a fuller version from the same message still replaces the shorter one", async () => {
+    facts(fact("user", "has a dog", 1), fact("user", "has a brown dog", 1));
+    replies.conflict.push({ verdict: "replaces", note: 1 });
+    await engine.ingest({ messages: say("I have a dog, a brown dog") });
+    expect(await bodies()).toEqual(["has a brown dog"]);
+  });
   test("independent facts are both kept", async () => {
     await engine.remember({ subject: "user", fact: "lives in Pune" });
     facts(fact("user", "lives with two cats", 1));

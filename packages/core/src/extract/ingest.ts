@@ -114,6 +114,7 @@ const conflictSchema = (count: number) =>
     z.object({ verdict: z.literal("independent") }),
     z.object({ verdict: z.enum(["same", "replaces"]), note: z.number().int().min(1).max(count) }),
   ]);
+type Verdict = z.infer<ReturnType<typeof conflictSchema>>;
 const linksSchema = (count: number) => {
   const note = z.number().int().min(1).max(count);
   return z.object({ links: z.array(z.object({ from: note, to: note, label: clean(80) })) });
@@ -147,6 +148,8 @@ class Run {
   readonly #store: Store;
   readonly #options: Options;
   readonly #scope: Scope;
+  /** Facts stored by this run, with the message each came from. */
+  readonly #cameFrom = new Map<string, string>();
   readonly #result: IngestResult = {
     added: 0,
     replaced: 0,
@@ -338,8 +341,7 @@ class Run {
     for (let attempt = 1; ; attempt++) {
       const same = await this.#store.findSame(scope, subject, body);
       const near = same ? [] : await this.#near(vector);
-      const answer = near.length === 0 ? undefined : await this.#compare(candidate, near);
-      const target = answer && "note" in answer ? near[answer.note - 1] : undefined;
+      const { answer, target } = await this.#decide(candidate, near);
 
       if (target) {
         const targetSaid = (await this.#store.saidAt(scope, [target.id]))[target.id] ?? "";
@@ -350,6 +352,7 @@ class Run {
         try {
           const fact = await this.#store.replaceFact(scope, target.id, values, vector);
           this.#result.replaced++;
+          this.#cameFrom.set(fact.id, candidate.source.id);
           return fact;
         } catch (error) {
           const changed = error instanceof FactReplacedError || error instanceof FactNotFoundError;
@@ -364,8 +367,33 @@ class Run {
         return undefined;
       }
       this.#result.added++;
+      this.#cameFrom.set(fact.id, candidate.source.id);
       return fact;
     }
+  }
+
+  /**
+   * Which stored fact the candidate repeats or replaces, if any. What someone says in one message does not
+   * outdate itself: small models take "started on Monday" for a newer value of "works as a biologist".
+   */
+  async #decide(
+    candidate: Candidate,
+    notes: Fact[],
+  ): Promise<{ answer?: Verdict | undefined; target?: Fact | undefined }> {
+    if (notes.length === 0) return {};
+    const answer = await this.#compare(candidate, notes);
+    const target = answer && "note" in answer ? notes[answer.note - 1] : undefined;
+    const together = (fact: Fact) => this.#cameFrom.get(fact.id) === candidate.source.id;
+    if (
+      target &&
+      answer?.verdict === "replaces" &&
+      together(target) &&
+      !containsWords(candidate.body, target.body)
+    ) {
+      const older = notes.filter((fact) => !together(fact));
+      return older.length === 0 ? {} : this.#decide(candidate, older);
+    }
+    return { answer, target };
   }
 
   #compare({ subject, body }: Candidate, notes: Fact[]) {
