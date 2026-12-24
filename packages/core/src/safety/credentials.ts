@@ -35,7 +35,10 @@ const SHAPES: [kind: string, pattern: RegExp][] = [
     ),
   ],
   ["password in URL", /:\/\/[^\s:/@]{1,100}:(?![$<{*])[^\s/@]{3,200}@/],
-  ["PIN", /\b(?:PIN\s{0,3}(?:is|:|=)\s{0,3}\d{4,8}|passcode\s{1,3}\d{4,10})\b/i],
+  [
+    "PIN",
+    /\b(?:PIN(?:\s{1,3}(?:of|for)\s(?:my|the|his|her|our|your|their)\s[^\n.:=\d]{1,40}?)?\s{0,3}(?:\bis|:|=)\s{0,3}\d{4,8}|passcode\s{1,3}\d{4,10})\b/i,
+  ],
 ];
 
 const PASSWORD_WORD = "(?:password|passwd|passcode|passphrase|pwd)";
