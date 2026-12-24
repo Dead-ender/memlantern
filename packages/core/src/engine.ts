@@ -11,7 +11,7 @@ import { llmReranker } from "./rerank/llm.ts";
 import type { Reranker } from "./rerank/types.ts";
 import { factText, type Recalled, type Retriever, retrieve } from "./retrieve/pipeline.ts";
 import { assertSafeFact, assertScope } from "./safety/guard.ts";
-import { SqliteStore } from "./store/sqlite/store.ts";
+import { createStore } from "./store/create.ts";
 import { containsWords, sameKey } from "./store/text.ts";
 import type { NewLink, Store } from "./store/types.ts";
 import { withSpan } from "./telemetry.ts";
@@ -305,12 +305,11 @@ export async function openEngine(
   config: Config,
   onWarning: (message: string) => void = () => undefined,
 ): Promise<Engine> {
-  if (config.store === "postgres") throw new ConfigError("The Postgres store is not available yet");
   if (config.rerank === "llm" && !config.llm) {
     throw new ConfigError("RECALLKIT_RERANK=llm also needs LLM_MODELS");
   }
   const embedder = await createEmbedder(config);
-  const store = new SqliteStore(config.db);
+  const store = createStore(config);
   await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
   let llm: LlmClient | undefined;
   try {

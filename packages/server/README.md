@@ -71,6 +71,8 @@ options that exist as flags too.
 | Variable                | Default                  | Meaning                                                   |
 | ----------------------- | ------------------------ | --------------------------------------------------------- |
 | `RECALLKIT_DB`          | `~/.recallkit/memory.db` | Database file                                             |
+| `RECALLKIT_STORE`       | `sqlite`                 | `sqlite` or `postgres`                                    |
+| `RECALLKIT_PG_URL`      | none                     | For `postgres`: `postgres://user:password@host/database`  |
 | `RECALLKIT_NAMESPACE`   | `default`                | Keeps separate memories apart, for example per project    |
 | `RECALLKIT_EMBED`       | `local`                  | Search model: `local`, `ollama` or `openai`               |
 | `RECALLKIT_RERANK`      | `none`                   | Better order of results: `cross-encoder` (local) or `llm` |
@@ -81,6 +83,22 @@ options that exist as flags too.
 
 `ingest` with a local Ollama model, for example: `LLM_BASE_URL=http://localhost:11434/v1` and
 `LLM_MODELS=qwen3.5-16k`. All settings are in `.env.example`.
+
+## Postgres
+
+Without any setup, the memory is one SQLite file. If you already run a Postgres server, the memory can live there
+instead. The server needs the [pgvector](https://github.com/pgvector/pgvector) extension.
+
+```bash
+RECALLKIT_STORE=postgres RECALLKIT_PG_URL=postgres://user:password@localhost/mydb node packages/server/dist/cli.js
+```
+
+- All tables are in a schema named `recallkit`. Nothing else in the database is touched.
+- The first start makes the tables. If your user may not add extensions, an administrator has to run
+  `create extension vector` once.
+- `purge` deletes the rows and rewrites the tables, for which it locks them for a moment. Backups and the log that the server
+  keeps for itself can still hold the old text for a while.
+- There is no command yet that moves a memory from SQLite to Postgres.
 
 ## HTTP
 

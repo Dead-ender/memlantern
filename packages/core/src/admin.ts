@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.ts";
-import { ConfigError, StoreError } from "./errors.ts";
+import { StoreError } from "./errors.ts";
 import { LlmState } from "./llm/state.ts";
-import { SqliteStore } from "./store/sqlite/store.ts";
+import { createStore } from "./store/create.ts";
 import type { NewLink } from "./store/types.ts";
 import type { Fact } from "./types.ts";
 
@@ -17,9 +17,9 @@ export type Admin = {
 
 /** For the user's own commands: needs no model, and never creates a database. */
 export async function openAdmin(config: Config): Promise<Admin> {
-  if (config.store === "postgres") throw new ConfigError("The Postgres store is not available yet");
-  if (!existsSync(config.db)) throw new StoreError(`There is no memory yet at ${config.db}`);
-  const store = new SqliteStore(config.db);
+  if (config.store === "sqlite" && !existsSync(config.db))
+    throw new StoreError(`There is no memory yet at ${config.db}`);
+  const store = createStore(config);
   await store.open();
   const scope = { owner: config.owner, namespace: config.namespace };
   return {

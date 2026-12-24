@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { Engine, type EngineOptions, openEngine } from "../src/engine.ts";
-import {
-  ConfigError,
-  CredentialRefusedError,
-  FactNotFoundError,
-  InvalidInputError,
-} from "../src/errors.ts";
+import { CredentialRefusedError, FactNotFoundError, InvalidInputError } from "../src/errors.ts";
 import type { Reranker } from "../src/rerank/types.ts";
 import { SqliteStore } from "../src/store/sqlite/store.ts";
 import { fakeEmbedder } from "./fakes.ts";
@@ -224,9 +219,6 @@ test("the LLM cache is cleared even if purging the store fails", async () => {
 test("settings that cannot work are refused before anything is opened", async () => {
   const env = { HOME: "/nowhere" };
   const open = (extra: object) => openEngine(loadConfig({ ...env, ...extra }));
-  await expect(
-    open({ RECALLKIT_STORE: "postgres", RECALLKIT_PG_URL: "postgres://localhost/x" }),
-  ).rejects.toThrow(ConfigError);
   await expect(open({ RECALLKIT_RERANK: "llm" })).rejects.toThrow(/LLM_MODELS/);
 });
 

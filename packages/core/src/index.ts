@@ -15,6 +15,7 @@ export type * from "./retrieve/pipeline.ts";
 export * from "./retrieve/rrf.ts";
 export * from "./safety/credentials.ts";
 export * from "./safety/guard.ts";
+export * from "./store/create.ts";
 export * from "./store/postgres/database.ts";
 export * from "./store/postgres/store.ts";
 export * from "./store/sqlite/store.ts";

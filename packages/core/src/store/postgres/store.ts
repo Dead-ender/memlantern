@@ -760,9 +760,12 @@ async function makeVectors(sql: Sql): Promise<void> {
   }
 }
 
-/** Runs the numbered .sql files that this database has not had yet. */
+/**
+ * Runs the numbered .sql files that this database has not had yet. In the built package they lie next to those
+ * of SQLite, so their folder has another name.
+ */
 async function migrate(sql: Sql, version: number): Promise<void> {
-  const folder = new URL("./migrations/", import.meta.url);
+  const folder = new URL("./migrations-postgres/", import.meta.url);
   const files = readdirSync(folder)
     .filter((name) => name.endsWith(".sql"))
     .sort();
