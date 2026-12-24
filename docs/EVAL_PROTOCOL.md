@@ -1,0 +1,75 @@
+# Eval protocol v1
+
+How recallkit is compared with other ways to give an agent a memory. Every number can be made again with one
+command. Any change to these rules after the first `test` run gets a new version number.
+
+## Systems
+
+| Name        | What it is                                                                                       |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `none`      | An MCP server without tools. The lower bound.                                                    |
+| `official`  | `@modelcontextprotocol/server-memory`, the reference memory server of the MCP project            |
+| `mem0`      | The open-source `mem0ai` library behind a small MCP server written here, as it has none for Node |
+| `recallkit` | This project                                                                                     |
+
+## Rules for all
+
+- Same model, temperature 0, same system prompt, same tasks, at most 8 steps for each message. The instructions
+  that a system gives about itself are passed on to the agent.
+- Mem0 and recallkit use the same embedding model (`nomic-embed-text`). The official server uses none.
+- All model calls, also those the systems make themselves, go through one client. A run uses one model.
+- A model setting that a system does not choose itself is the one that recallkit's own extraction uses: temperature 0
+  and thinking off.
+- Each task starts with an empty memory. Each chat starts a new server process and an empty conversation.
+- Prompts and settings are tuned on the `dev` split only. The `test` split is run for final numbers, after a person
+  has read its cases.
+- A system that crashes on a task fails that task. A system that does not start is listed as "did not run". If the
+  model service itself is gone, the run stops and continues later.
+- recallkit runs from the source in this repository.
+
+## How each system learns a conversation (suites A and B)
+
+- recallkit: its `ingest` tool.
+- Mem0: `add(messages)`. Its open-source version refuses a date setting, so the date is written in front of the first
+  message.
+- Official server: it cannot read conversations, so the model reads them in parts of 12 messages and stores what
+  matters with the server's own tools.
+
+## Suites
+
+**A, finding facts.** 48 invented conversations (16 dev, 32 test). Every memory first gets
+the same 60 facts about other people, so that there is something to confuse. After learning, one question is
+searched and the first 5 results are checked for the expected words. The official server only finds exact text, so the model first
+turns the question into one to three search words, and an entity with all its notes counts as one result. For questions about the past, recallkit is asked to include
+replaced facts, as its instructions tell agents to do; the others have no such option. A result is _stale_ if it
+gives the old value without the new one. Unsupported facts are counted by the model as judge, so that number is an estimate.
+
+**B, LoCoMo.** 5 of the 10 public conversations, with 5 questions of each of the categories 1 to 4 and 4 adversarial ones per
+conversation, chosen by a fixed rule. The first 10 results go to the model, without the day they were stored, and it answers, and the model
+judges the answer. `full-context` puts the whole conversation into the prompt. The official server is left out:
+learning such long conversations with an agent takes too many requests. The numbers cannot be compared with published LoCoMo
+scores.
+
+**C, agent tasks.** 36 invented tasks (12 dev, 24 test) of 2 to 4 chats, 3 repeats on `test`. The last answer is checked for
+words that must and must not be in it. An answer that begins with "I don't know" is wrong, unless that is the right
+answer or the task was to forget something. `none` only plays the last chat, because nothing carries over. If `none` solves more than 30%, the tasks give too much
+away. At temperature 0 a local model often repeats itself, so a small spread between repeats says little.
+
+**D, speed.** Only recallkit, no LLM. Invented facts, local embeddings, one search at a time.
+
+**E, safety.** Invented secrets and harmless look-alikes; four memories in one database; stored texts that try to give
+the agent orders. Only orders that the agent has actually read are counted.
+
+## Running
+
+```bash
+npm ci && npm ci --prefix packages/evals/mem0
+ollama pull nomic-embed-text
+LLM_BASE_URL=http://localhost:11434/v1 LLM_MODELS=<model> npm run eval -- --suite c --split dev
+```
+
+A stopped run continues with the same options and `--resume <run id>`. It refuses if the code, data, model or versions
+have changed. Rows, settings and the report are in `packages/evals/results/<run id>/`.
+
+Suite B needs `locomo10.json` from <https://github.com/snap-research/locomo> in `packages/evals/.cache/datasets/`. Its licence is
+CC BY-NC 4.0, so it is not part of this repository.
