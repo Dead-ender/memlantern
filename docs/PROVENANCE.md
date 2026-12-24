@@ -17,6 +17,26 @@ Indirect packages are pinned in `package-lock.json`. Their licences are MIT, Apa
 BSD-3-Clause and MPL-2.0. The MPL-2.0 ones are Lightning CSS, pulled in by Vitest. MPL-2.0 is
 OSI-approved but not among the examples in PLAN.md section 2; it is a development tool only.
 
+## Eval and spike dependencies (not shipped so far)
+
+| Piece                  | Version | Source                                                    | Licence                                                                |
+| ---------------------- | ------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| sqlite-vec             | 0.1.9   | npm `sqlite-vec`                                          | MIT OR Apache-2.0                                                      |
+| transformers.js        | 4.3.2   | npm `@huggingface/transformers`                           | Apache-2.0 (its `sharp` dependency includes LGPL-3.0-or-later libvips) |
+| MCP TypeScript SDK     | 1.32.3  | npm `@modelcontextprotocol/sdk`                           | MIT                                                                    |
+| Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0                                              |
+| Zod                    | 4.6.7   | npm `zod`                                                 | MIT                                                                    |
+| Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/spikes/mem0`    | Apache-2.0                                                             |
+| Ollama                 | 0.40.25 | ollama release on GitHub, checksum and signature verified | MIT                                                                    |
+
+## Models
+
+| Model                                                                        | Used for           | Licence    |
+| ---------------------------------------------------------------------------- | ------------------ | ---------- |
+| `Xenova/bge-small-en-v1.5` (from `BAAI/bge-small-en-v1.5`)                   | runtime embeddings | MIT        |
+| `Xenova/ms-marco-MiniLM-L-6-v2` (from `cross-encoder/ms-marco-MiniLM-L6-v2`) | reranker           | Apache-2.0 |
+| `nomic-embed-text`                                                           | eval embeddings    | Apache-2.0 |
+
 ## Shipped dependencies
 
 None yet.

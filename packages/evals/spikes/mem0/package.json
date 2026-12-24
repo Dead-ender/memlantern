@@ -1,0 +1,11 @@
+{
+  "name": "spike-mem0",
+  "private": true,
+  "type": "module",
+  "description": "Kept apart from the workspace: Mem0 declares dozens of peer packages. Install with --legacy-peer-deps.",
+  "dependencies": {
+    "better-sqlite3": "12.6.2",
+    "mem0ai": "3.3.1",
+    "ollama": "0.5.18"
+  }
+}
