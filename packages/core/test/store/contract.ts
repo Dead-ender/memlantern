@@ -163,6 +163,50 @@ export function storeContract(
       expect(found.map((m) => m.text).sort()).toEqual(["tea one", "tea three"]);
     });
 
+    test("every lookup stays fast with facts from many conversations", async () => {
+      const count = 1500;
+      const said = Array.from({ length: count }, (_, i) => ({
+        role: "user",
+        text: `I like thing ${i} in place ${i % 7}`,
+      }));
+      const saved: string[] = [];
+      for (let i = 0; i < count; i += 100)
+        for (const m of await store.addMessages(mina, said.slice(i, i + 100), `b${i}`))
+          saved.push(m.id);
+      const v = await vec("the same for all");
+      const ids: string[] = [];
+      for (const [i, id] of saved.entries()) {
+        const body = `likes thing ${i} in place ${i % 7}`;
+        ids.push((await store.addFact(mina, fact("user", body, { sources: [id] }), v)).id);
+      }
+      const links = ids.slice(1).map((to, i) => ({ from: ids[i] as string, to, label: "next" }));
+      expect(await store.addLinks(mina, links)).toBe(count - 1);
+      const some = ids.slice(700, 720);
+      expect(Object.keys(await store.heard(mina, some))).toHaveLength(20);
+
+      const lookups: Record<string, () => Promise<unknown>> = {
+        nearest: () => store.nearest(mina, v, 50),
+        keyword: () => store.keyword(mina, "which thing in place 3", 50),
+        searchMessages: () => store.searchMessages(mina, "which thing in place 3", 10),
+        linked: () => store.linked(mina, some.slice(0, 5), 50),
+        facts: () => store.facts(mina, some),
+        heard: () => store.heard(mina, some),
+        saidAt: () => store.saidAt(mina, some),
+        findSame: () => store.findSame(mina, "user", "likes thing 9 in place 2"),
+        findForgotten: () => store.findForgotten(mina, "user", "likes nothing"),
+        hidden: () => store.hidden(mina, said.slice(0, 20)),
+      };
+      const slow: string[] = [];
+      for (const [name, look] of Object.entries(lookups)) {
+        await look();
+        const started = performance.now();
+        await look();
+        const ms = performance.now() - started;
+        if (ms > 150) slow.push(`${name} ${Math.round(ms)} ms`);
+      }
+      expect(slow).toEqual([]);
+    }, 30_000);
+
     test("a stored fact is found by vector and by keyword", async () => {
       const a = await add(mina, "Leela", "runs a bakery in Kochi");
       await add(mina, "printer", "needs toner");

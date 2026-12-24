@@ -179,8 +179,22 @@ async function measure(
     return { store, engine: new Engine({ store, embedder, reranker, ...scope }) };
   };
   const { store, engine } = await open();
+  // Facts from conversations, as most are: recall then also looks up the words they came from.
+  let said: { id: string }[] = [];
   for (const [i, vector] of (await vectors(embedder, size)).entries()) {
-    await store.addFactOnce(scope, { ...madeFact(i), kind: "attribute", origin: "stated" }, vector);
+    if (i % 100 === 0) {
+      const messages = Array.from({ length: 100 }, (_, n) => {
+        const { subject, body } = madeFact(i + n);
+        return { role: "user", text: `By the way, ${subject} ${body}.` };
+      });
+      said = await store.addMessages(scope, messages, `batch ${i}`);
+    }
+    const sources = [said[i % 100]?.id ?? ""];
+    await store.addFactOnce(
+      scope,
+      { ...madeFact(i), kind: "attribute", origin: "extracted", sources },
+      vector,
+    );
   }
   const query = (i: number) => {
     const { subject, body } = madeFact((i * 7919) % size);

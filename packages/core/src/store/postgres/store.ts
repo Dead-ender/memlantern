@@ -483,7 +483,8 @@ export class PostgresStore implements Store {
       .filter((words) => words.length > 0);
     if (terms.length === 0) return [];
     const { rows } = await this.#db.query(
-      `with terms as (
+      // "materialized": calculated once. Otherwise Postgres may do it again for every row.
+      `with terms as materialized (
          -- \`word\` only for terms of a single word.
          select distinct recallkit.to_term(list) as term,
            case when cardinality(list) = 1 then recallkit.stem(list[1]) end as word
@@ -492,24 +493,25 @@ export class PostgresStore implements Store {
          ) as cut
        ), scoped as materialized (
          select f.num, f.words, f.size from recallkit.${table} f where ${IN_SCOPE} and ${where}
-       ), totals as (
-         select count(*) as n, greatest(avg(size), 1) as size from scoped
-       ), hits as (
-         select t.term, s.num, s.size,
+       ), totals as materialized (
+         select count(*)::float8 as n, greatest(avg(size), 1)::float8 as size from scoped
+       ), hits as materialized (
+         select t.term, s.num, s.size::float8 as size,
            -- How often a word occurs. A phrase counts once.
            coalesce((
              select cardinality(u.positions) from unnest(s.words) u where u.lexeme = t.word
-           ), 1) as times
+           ), 1)::float8 as times
          from terms t join scoped s on s.words @@ t.term
-       ), found as (
-         select term, count(*) as n from hits group by term
-       ), scores as (
+       ), found as materialized (
+         select term, count(*)::float8 as n from hits group by term
+       ), best as materialized (
          select h.num, sum(ln(1 + (t.n - f.n + 0.5) / (f.n + 0.5))
            * h.times * 2.2 / (h.times + 1.2 * (0.25 + 0.75 * h.size / t.size))) as score
-         from hits h join found f on f.term = h.term cross join totals t group by h.num
+         from hits h join found f on f.term = h.term cross join totals t
+         group by h.num order by score desc, h.num limit $5
        )
-       select ${columns}, s.score from scores s join recallkit.${table} f on f.num = s.num
-       where ${IN_SCOPE} order by s.score desc, f.num limit $5`,
+       select ${columns}, b.score from best b join recallkit.${table} f on f.num = b.num
+       where ${IN_SCOPE} order by b.score desc, f.num`,
       [...inScope(scope), JSON.stringify(terms), n],
     );
     return rows;
@@ -517,9 +519,15 @@ export class PostgresStore implements Store {
 
   async linked(scope: Scope, ids: string[], n: number, opts?: SearchOptions): Promise<Ranked[]> {
     const { rows } = await this.#db.query(
-      `select f.id, min(s.place) - 1 as seed from unnest($4::text[]) with ordinality as s (id, place)
-       join recallkit.links l on l.from_fact = s.id or l.to_fact = s.id
-       join recallkit.facts f on f.id = case when l.from_fact = s.id then l.to_fact else l.from_fact end
+      // Two searches instead of an "or", which no index can answer.
+      `with seeds as materialized (
+         select id, place from unnest($4::text[]) with ordinality as s (id, place)
+       ), near as materialized (
+         select l.to_fact as id, s.place from seeds s join recallkit.links l on l.from_fact = s.id
+         union all
+         select l.from_fact, s.place from seeds s join recallkit.links l on l.to_fact = s.id
+       )
+       select f.id, min(near.place) - 1 as seed from near join recallkit.facts f on f.id = near.id
        where ${IN_SCOPE} and ${states(opts)} group by f.id, f.num order by seed, f.num limit $5`,
       [...inScope(scope), ids, n],
     );
@@ -636,15 +644,16 @@ export class PostgresStore implements Store {
     const { rows } = await this.#db.query(
       // Only the newest message counts, even if its words cannot be shown. An older one may say what was true
       // before: a conversation that is added late is linked to the fact that is true now.
-      `select f.id as fact, m.id, m.session, m.role, m.text, m.at from recallkit.facts f
-       join recallkit.fact_sources fs on fs.fact_num = f.num
-       join recallkit.messages m on m.num = fs.message_num
-       where ${IN_SCOPE} and f.id = any($4) and m.owner = $1 and m.namespace = $2
-         and (m.session is null or m.session = $3) and not m.hidden
-         and not exists (
-           select 1 from recallkit.fact_sources later join recallkit.messages l on l.num = later.message_num
-           where later.fact_num = f.num and (l.at, l.num) > (m.at, m.num)
-         )
+      `with picked as materialized (
+         select f.num, f.id from recallkit.facts f where ${IN_SCOPE} and f.id = any($4)
+       ), newest as materialized (
+         select p.id as fact, m.* from picked p cross join lateral (
+           select m.* from recallkit.fact_sources fs join recallkit.messages m on m.num = fs.message_num
+           where fs.fact_num = p.num order by m.at desc, m.num desc limit 1
+         ) as m
+       )
+       select m.fact, m.id, m.session, m.role, m.text, m.at from newest m
+       where m.owner = $1 and m.namespace = $2 and (m.session is null or m.session = $3) and not m.hidden
          and not exists (
            select 1 from recallkit.fact_sources other join recallkit.facts o on o.num = other.fact_num
            where other.message_num = m.num

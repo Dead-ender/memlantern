@@ -64,3 +64,4 @@
 | 2026-12-24 | One writer at a time for each owner and namespace in Postgres               | No doubles when programs learn together, and other owners do not wait.                                                                          |
 | 2026-12-24 | Tests against a server need "test" in the name of the database              | They delete the schema, which could be a real memory.                                                                                           |
 | 2026-12-24 | Traces hold step names, durations and counts only, and are off by default   | The memory is private, and so is its use.                                                                                                       |
+| 2026-12-24 | Every lookup has a speed test with facts from many conversations            | Looking up the original words took a second with 2,000 messages, because SQLite chose a bad order. The speed suite had no such facts.           |
