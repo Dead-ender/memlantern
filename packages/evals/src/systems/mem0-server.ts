@@ -52,7 +52,7 @@ const memory = new Memory({
     },
   },
 });
-const userId = "user";
+const userId = env("EVAL_USER");
 
 const server = new McpServer(
   { name: "mem0", version: "0" },

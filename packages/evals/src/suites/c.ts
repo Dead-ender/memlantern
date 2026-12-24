@@ -4,7 +4,7 @@ import { type Chat, runChat } from "../agent/loop.ts";
 import { agentPrompt } from "../agent/prompt.ts";
 import { meets } from "../score/text.ts";
 import type { System } from "../systems/types.ts";
-import type { Context, Job, Suite } from "./types.ts";
+import { type Context, type Job, practiceOnly, type Suite } from "./types.ts";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -50,7 +50,10 @@ function job(task: AgentTask, system: System, repeat: number, context: Context):
 export const suiteC: Suite = {
   id: "c",
   systems: ["none", "official", "mem0", "recallkit"],
-  data: ({ split }) => agentTasks.filter((t) => t.split === split),
+  data({ split }) {
+    practiceOnly("c", split);
+    return agentTasks;
+  },
   jobs: (context) =>
     Array.from({ length: context.repeats }, (_, i) => i + 1).flatMap((repeat) =>
       agentTasks

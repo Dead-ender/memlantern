@@ -53,6 +53,7 @@ export class Model {
   readonly #client: Client;
   readonly #window: number;
   #repeat = 1;
+  #seed: number | undefined;
   #usage = noUsage();
   #stopped: RunStopped | undefined;
 
@@ -71,7 +72,13 @@ export class Model {
   /** Starts a new count. Different repeats never share an answer from the cache. */
   begin(repeat: number): void {
     this.#repeat = repeat;
+    this.#seed = undefined;
     this.#usage = noUsage();
+  }
+
+  /** For the rest of this item: asks the model to use this seed. */
+  seed(seed: number): void {
+    this.#seed = seed;
   }
 
   get usage(): Usage {
@@ -90,6 +97,7 @@ export class Model {
       const answer = await this.#client.chat({
         maxTokens: MAX_TOKENS,
         ...request,
+        ...(this.#seed === undefined ? {} : { seed: this.#seed }),
         repeat: this.#repeat,
         fallback: false,
       });
@@ -106,8 +114,12 @@ export class Model {
     }
   }
 
-  async json<T>(messages: ChatMessage[], schema: z.ZodType<T>): Promise<T> {
-    const request = { messages, temperature: 0, thinking: false };
+  async json<T>(
+    messages: ChatMessage[],
+    schema: z.ZodType<T>,
+    { thinking = false } = {},
+  ): Promise<T> {
+    const request = { messages, temperature: 0, thinking };
     return (await completeJson(this as unknown as LlmClient, request, schema)).value;
   }
 

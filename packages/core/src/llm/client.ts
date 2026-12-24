@@ -23,6 +23,8 @@ export type ChatRequest = {
   json?: boolean;
   /** Needed for reliable tool use with the local model; leave out for the model's own default. */
   thinking?: boolean;
+  /** For repeatable answers, if the model supports it. */
+  seed?: number;
   /** Evals set this so that repeats 1, 2 and 3 are separate real calls. Never sent. */
   repeat?: number;
   /** Set to false in evals, where one run must use one model. */
@@ -323,6 +325,7 @@ function wireBody(model: string, request: ChatRequest): object {
     tools: request.tools,
     temperature: request.temperature,
     max_tokens: request.maxTokens,
+    seed: request.seed,
     reasoning_effort:
       request.thinking === undefined ? undefined : request.thinking ? "high" : "none",
     response_format: request.json ? { type: "json_object" } : undefined,

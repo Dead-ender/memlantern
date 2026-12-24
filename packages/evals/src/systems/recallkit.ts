@@ -1,10 +1,12 @@
+import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { VERSION } from "@recallkit/core";
 import { z } from "zod";
 import { modelsDir } from "../paths.ts";
 import { callTool, mustCall, spawnServer } from "./connect.ts";
-import type { System } from "./types.ts";
+import type { Space, System } from "./types.ts";
 
 // From source, not from dist: dist may be in use by the person running the evals.
 const cli = fileURLToPath(new URL("../../../server/src/cli.ts", import.meta.url));
@@ -20,20 +22,38 @@ const Recall = z.object({
   ),
 });
 
+const settings = (space: Space): Record<string, string> => ({
+  RECALLKIT_DB: join(space.dir, "memory.db"),
+  RECALLKIT_EMBED: "ollama",
+  RECALLKIT_EMBED_URL: space.ollamaUrl,
+  RECALLKIT_MODELS_DIR: modelsDir,
+  RECALLKIT_OWNER: space.user ?? "local",
+  LLM_BASE_URL: space.llmUrl,
+  LLM_MODELS: space.model,
+  LLM_TIMEOUT_MS: "900000",
+  ...space.env,
+});
+
 export const recallkit: System = {
   id: "recallkit",
   version: VERSION,
-  open: (space) =>
-    spawnServer([cli], space.dir, {
-      RECALLKIT_DB: join(space.dir, "memory.db"),
-      RECALLKIT_EMBED: "ollama",
-      RECALLKIT_EMBED_URL: space.ollamaUrl,
-      RECALLKIT_MODELS_DIR: modelsDir,
-      LLM_BASE_URL: space.llmUrl,
-      LLM_MODELS: space.model,
-      LLM_TIMEOUT_MS: "900000",
-      ...space.env,
-    }),
+  reads: ["recall", "search_history", "export"],
+  accounts: true,
+  open: (space) => spawnServer([cli], space.dir, settings(space), space.clock),
+  async purge(space) {
+    await promisify(execFile)(process.execPath, [cli, "purge", "--yes"], {
+      env: { PATH: process.env.PATH ?? "", HOME: space.dir, ...settings(space) },
+    });
+  },
+  async probe(client, queries) {
+    const found = [(await mustCall(client, "export", {})).text];
+    for (const query of queries) {
+      const wide = { query, limit: 20 };
+      found.push((await mustCall(client, "recall", { ...wide, include_replaced: true })).text);
+      found.push((await mustCall(client, "search_history", wide)).text);
+    }
+    return found.join("\n");
+  },
   async write(client, { date, messages }) {
     // Parts that recallkit could not read cost it their facts, as they would for anyone who uses it.
     await mustCall(client, "ingest", {

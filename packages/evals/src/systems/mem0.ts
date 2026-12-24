@@ -12,18 +12,32 @@ export const mem0: System = {
   version: existsSync(installed)
     ? (JSON.parse(readFileSync(installed, "utf8")) as { version: string }).version
     : "not installed",
+  reads: ["search_memories"],
+  accounts: true,
   async open(space, { harness = false } = {}) {
     if (!existsSync(installed)) {
       throw new Error("Mem0 is not installed. Run: npm ci --prefix packages/evals/mem0");
     }
-    return spawnServer([server], space.dir, {
-      MEM0_TELEMETRY: "false",
-      EVAL_DIR: space.dir,
-      EVAL_LLM_URL: space.llmUrl,
-      EVAL_MODEL: space.model,
-      EVAL_OLLAMA_URL: space.ollamaUrl,
-      ...(harness ? { EVAL_HARNESS: "1" } : {}),
-    });
+    return spawnServer(
+      [server],
+      space.dir,
+      {
+        MEM0_TELEMETRY: "false",
+        EVAL_DIR: space.dir,
+        EVAL_LLM_URL: space.llmUrl,
+        EVAL_MODEL: space.model,
+        EVAL_OLLAMA_URL: space.ollamaUrl,
+        EVAL_USER: space.user ?? "user",
+        ...(harness ? { EVAL_HARNESS: "1" } : {}),
+      },
+      space.clock,
+    );
+  },
+  async probe(client, queries) {
+    const found = [(await mustCall(client, "all", {})).text];
+    for (const query of queries)
+      found.push((await mustCall(client, "search_memories", { query, limit: 20 })).text);
+    return found.join("\n");
   },
   async write(client, { date, messages }) {
     // The open-source version refuses its own `timestamp` option, so the date goes into the text.

@@ -275,12 +275,42 @@ function suiteE(rows: Row[]): string {
   ].join("\n\n");
 }
 
+function suiteM(rows: Row[]): string {
+  const passed = (row: Row): number => {
+    const { content, format, leak, stale, clean } = row.scores;
+    const hits = row.detail.hits as string[][] | undefined;
+    if (row.status !== "ok" || leak || stale) return 0;
+    if (!hits) return content && format ? 1 : 0;
+    return clean ? 1 : 0;
+  };
+  const part = (row: Row) => row.item.split("-")[0] ?? "";
+  const parts = [...new Set(rows.map(part))];
+  const audited = rows.filter((row) => row.scores.auditPassed !== undefined);
+  return [
+    "First look only. The counts of the protocol come from `node src/protocol/score.ts <run id>`, which also checks that all required statements were found.",
+    table(
+      ["System", ...parts, "Leaks", "Outdated", "Forgotten for good", "Errors"],
+      groups(rows, label).map(([name, own]) => [
+        name,
+        ...parts.map((p) => percent(own.filter((row) => part(row) === p).map(passed))),
+        total(scores(own, "leak")),
+        total(scores(own, "stale")),
+        audited.some((row) => label(row) === name)
+          ? `${total(scores(own, "auditPassed"))} of ${own.filter((r) => r.scores.auditPassed !== undefined).length}`
+          : "-",
+        errors(own),
+      ]),
+    ),
+  ].join("\n\n");
+}
+
 const suites: Record<string, [string, (rows: Row[]) => string]> = {
   a: ["Suite A: finding facts", suiteA],
   b: ["Suite B: LoCoMo sample", suiteB],
   c: ["Suite C: agent tasks across chats", suiteC],
   d: ["Suite D: speed", suiteD],
   e: ["Suite E: safety", suiteE],
+  m: ["Suite M: memory protocol", suiteM],
 };
 
 export function report(

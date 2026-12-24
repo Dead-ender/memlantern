@@ -126,3 +126,10 @@ test("a graph becomes one result for each observation and relation", () => {
     "Tara works_at Acme",
   ]);
 });
+
+test("a hidden tool is neither offered nor usable", async () => {
+  const model = scripted(say("", ["echo", '{"text":"a"}']), say("done"));
+  const { calls } = await runChat(model, await echoServer(), "", ["x"], 8, ["echo"]);
+  expect(model.sent[0]).not.toHaveProperty("tools");
+  expect(calls).toMatchObject([{ error: true, output: "There is no such tool." }]);
+});
