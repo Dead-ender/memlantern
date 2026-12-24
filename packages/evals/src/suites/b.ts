@@ -124,7 +124,7 @@ export function pick<T extends { id: string }>(items: T[], count: number, seed: 
 const SEED = 7;
 const SIZES = {
   // dev: the start of one conversation that the test split does not use.
-  dev: { conversations: 1, sessions: 4, perKind: 2, adversarial: 2 },
+  dev: { conversations: 1, sessions: 4, perKind: 8, adversarial: 4 },
   test: { conversations: 5, sessions: Number.POSITIVE_INFINITY, perKind: 5, adversarial: 4 },
 };
 

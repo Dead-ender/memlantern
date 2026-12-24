@@ -59,8 +59,10 @@ async function open(dir: string, seed: number, garbage: boolean) {
   const sent: string[] = [];
   const answer = (system: string, text: string): object => {
     if (system.includes('"verdict"')) {
+      // Often wrong, but it never calls two different statements "the same": nothing could notice that.
+      const [fresh, noted] = [...text.matchAll(/(\w+: lives in \w+)/g)].map((match) => match[1]);
       return pick<object>([
-        { verdict: "same", note: 1 },
+        fresh === noted ? { verdict: "same", note: 1 } : { verdict: "independent", note: null },
         { verdict: "replaces", note: 1 },
         { verdict: "independent", note: null },
       ]);
@@ -181,9 +183,12 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
   const problems: string[] = [];
   let steps = 0;
   let refused = 0;
+  let shown = 0;
   const end = Date.now() + ms;
   while (Date.now() < end && steps < 2500 && problems.length === 0) {
     steps++;
+    // Lets the other checks in this process have their turn.
+    await new Promise((resolve) => setImmediate(resolve));
     try {
       const { facts } = await engine.export();
       if (below(5) === 0 && facts.length > 0) {
@@ -202,6 +207,7 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
           role: pick(["user", "user", "Mina", "assistant", "tool"]),
           text: pick([
             `${pick(NAMES)} lives in ${pick(CITIES)}`,
+            `${pick(NAMES)} lives in ${pick(CITIES)}, ${pick(NAMES)} lives in ${pick(CITIES)}`,
             "hello",
             "",
             `password: ${SECRET}`,
@@ -220,12 +226,27 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
     if (new Set(current).size !== current.length) problems.push("a fact is stored twice");
     const back = current.filter((text) => forgotten.has(text));
     if (back.length > 0) problems.push(`forgotten facts are back: ${back}`);
+
+    // The words a fact was learned from must not bring back something else that is gone.
+    const replaced = (await engine.export()).facts.filter((fact) => fact.state === "replaced");
+    const outdated = new Set(replaced.map(words).filter((text) => !current.includes(text)));
+    for (const includeReplaced of [false, true]) {
+      const found = await engine.recall({ query: pick(NAMES), limit: 20, includeReplaced });
+      for (const { heard } of found) {
+        for (const [, who, city] of heard?.text.matchAll(/(\w+) lives in (\w+)/g) ?? []) {
+          shown++;
+          const said = `${who}: lives in ${city}`;
+          if (forgotten.has(said)) problems.push(`forgotten words are shown: ${said}`);
+          if (!includeReplaced && outdated.has(said)) problems.push(`outdated words: ${said}`);
+        }
+      }
+    }
   }
   if (sent.join().includes(SECRET)) problems.push("a password was sent to the model");
   await engine.close();
   console.log(
     problems.length > 0 ? "FAIL" : "ok  ",
-    `random use, seed ${seed}: ${steps} steps, ${forgotten.size} forgotten, ${refused} clean errors`,
+    `random use, seed ${seed}: ${steps} steps, ${forgotten.size} forgotten, ${refused} clean errors, ${shown} original words checked`,
     ...problems,
   );
   return problems.length === 0;
