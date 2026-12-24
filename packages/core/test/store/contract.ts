@@ -201,7 +201,7 @@ export function storeContract(
 
     test("a busy namespace does not crowd out another", async () => {
       const busy = { owner: "mina", namespace: "busy" };
-      for (let i = 0; i < 300; i++) await add(busy, "city", "lives in Jaipur");
+      for (let i = 0; i < 1000; i++) await add(busy, "city", "lives in Jaipur");
       const a = await add(mina, "town", "Jaipur trip planned");
       for (let i = 0; i < 60; i++) {
         const f = await add(mina, "city", "lives in Jaipur");
