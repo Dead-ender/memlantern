@@ -13,9 +13,9 @@ and fixtures are written for this project from its own design and public documen
 | Vitest                | 5.1.2   | npm `vitest`         | MIT               |
 | Node type definitions | 24.19.5 | npm `@types/node`    | MIT               |
 
-Indirect packages are pinned in `package-lock.json`. Their licences are MIT, Apache-2.0, ISC,
-BSD-3-Clause and MPL-2.0. The MPL-2.0 ones are Lightning CSS, pulled in by Vitest. MPL-2.0 is
-OSI-approved but not permissive; it is a development tool only.
+Indirect packages are pinned in the lock files. Most are MIT, Apache-2.0, ISC or BSD. The exceptions:
+Lightning CSS (MPL-2.0, through Vitest, development only) and libvips (LGPL-3.0-or-later, through
+transformers.js and `sharp`, to be removed before anything ships).
 
 ## Eval and spike dependencies (not shipped so far)
 

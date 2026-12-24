@@ -1,10 +1,11 @@
+// First, once: curl http://localhost:11434/api/create -d '{"model":"qwen3.5-16k","from":"qwen3.5:9b","parameters":{"num_ctx":16384}}'
 // S6: can a model do a tool-calling loop and return JSON in a fixed shape?
 // Run: LLM_BASE_URL=http://localhost:11434/v1 node s6-llm.ts <model> [runs] [thinking for tool loop: none|high]
 import { z } from "zod";
 
 const base = process.env.LLM_BASE_URL ?? "http://localhost:11434/v1";
 const key = process.env.LLM_API_KEY ?? process.env.OPENROUTER_API_KEY ?? "none";
-const [model = "qwen3.5:9b", runs = "5", effort = "high"] = process.argv.slice(2);
+const [model = "qwen3.5-16k", runs = "5", effort = "high"] = process.argv.slice(2);
 type Call = { id: string; function: { name: string; arguments: string } };
 type Msg = { role: string; content: string | null; tool_calls?: Call[]; tool_call_id?: string };
 
@@ -18,7 +19,10 @@ async function chat(messages: Msg[], extra: object): Promise<Msg> {
     signal: AbortSignal.timeout(120_000),
   });
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
-  return (await res.json()).choices[0].message;
+  const body = (await res.json()) as { choices?: { message: Msg }[] };
+  const message = body.choices?.[0]?.message;
+  if (!message) throw new Error("response has no message");
+  return message;
 }
 
 const text = { type: "string" };
@@ -111,4 +115,4 @@ const json = await repeat(
   (s) => /leela/i.test(s) && /kochi/i.test(s) && /coriander/i.test(s) && !/108|12 times/.test(s),
 );
 console.log(`${model}: tools ${loop}/${runs}, json ${json}/${runs}, ${requests} requests`);
-console.log(loop > 0 && json > 0 ? "S6 PASS" : "S6 FAIL");
+console.log(loop === Number(runs) && json === Number(runs) ? "S6 PASS" : "S6 FAIL");

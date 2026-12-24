@@ -21,3 +21,5 @@ packages/evals/results/
 docs/*
 !docs/PROVENANCE.md
 !docs/DECISIONS.md
+!docs/EVAL_PROTOCOL.md
+!docs/RESULTS.md
