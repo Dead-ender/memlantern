@@ -1,0 +1,141 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { ConfigError, InvalidScopeError } from "./errors.ts";
+import { assertScope } from "./safety/guard.ts";
+
+export type LlmConfig = {
+  baseUrl: string;
+  apiKey: string | undefined;
+  /** Tried in order when fallback is allowed. */
+  models: string[];
+  /** Requests per minute, or null for no limit. */
+  rpm: number | null;
+  /** Requests per UTC day, or null for no limit. */
+  maxRequestsPerDay: number | null;
+  maxUsd: number;
+  /** Holds the cache, budget and usage log. */
+  stateDir: string;
+  timeoutMs: number;
+};
+
+const OPENROUTER = "https://openrouter.ai/api/v1";
+const HOSTED_RPM = 18;
+const HOSTED_REQUESTS_PER_DAY = 950;
+
+const count = z.coerce.number().int().positive();
+const retriever = z.enum(["vector", "keyword", "links"]);
+const list = (value: string) =>
+  value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const Env = z.object({
+  RECALLKIT_STORE: z.enum(["sqlite", "postgres"]).default("sqlite"),
+  RECALLKIT_DB: z.string().optional(),
+  RECALLKIT_PG_URL: z.string().optional(),
+  RECALLKIT_OWNER: z.string().default("local"),
+  RECALLKIT_NAMESPACE: z.string().default("default"),
+  RECALLKIT_EMBED: z.enum(["local", "ollama", "openai"]).default("local"),
+  RECALLKIT_EMBED_MODEL: z.string().default("Xenova/bge-small-en-v1.5"),
+  RECALLKIT_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("none"),
+  RECALLKIT_RETRIEVERS: z
+    .string()
+    .default("vector,keyword,links")
+    .transform(list)
+    .pipe(z.array(retriever).min(1)),
+  LLM_BASE_URL: z.url({ protocol: /^https?$/ }).default(OPENROUTER),
+  LLM_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
+  LLM_MODELS: z.string().default("").transform(list),
+  LLM_RPM: count.optional(),
+  LLM_MAX_REQUESTS_PER_DAY: count.optional(),
+  LLM_MAX_USD: z.coerce.number().nonnegative().default(0),
+  LLM_TIMEOUT_MS: count.default(120_000),
+  LLM_STATE_DIR: z.string().optional(),
+});
+
+export type Config = {
+  store: "sqlite" | "postgres";
+  db: string;
+  pgUrl: string | undefined;
+  owner: string;
+  namespace: string;
+  embed: "local" | "ollama" | "openai";
+  embedModel: string;
+  rerank: "none" | "cross-encoder" | "llm";
+  retrievers: z.infer<typeof retriever>[];
+  /** Null when no model is set: everything except `ingest` still works. */
+  llm: LlmConfig | null;
+};
+
+export function isLocalUrl(url: string): boolean {
+  const { hostname } = new URL(url);
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
+export function isOpenRouterUrl(url: string): boolean {
+  return new URL(url).hostname === "openrouter.ai";
+}
+
+/** Reads settings from the environment. Errors name the variable but never show its value. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  // A blank line such as `LLM_RPM=` in .env means "not set".
+  const present = Object.fromEntries(
+    Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
+  );
+  const parsed = Env.safeParse(present);
+  if (!parsed.success) {
+    const names = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))];
+    throw new ConfigError(`Invalid setting: ${names.join(", ")}`);
+  }
+  const e = parsed.data;
+  const home = env.HOME || homedir();
+  const expand = (path: string) => path.replace(/^~(?=\/|$)/, home);
+
+  for (const field of ["OWNER", "NAMESPACE"] as const) {
+    try {
+      const value = e[`RECALLKIT_${field}`];
+      assertScope({ owner: value, namespace: value });
+    } catch (error) {
+      if (!(error instanceof InvalidScopeError)) throw error;
+      throw new ConfigError(`Invalid setting: RECALLKIT_${field}`);
+    }
+  }
+  if (e.RECALLKIT_STORE === "postgres" && !e.RECALLKIT_PG_URL) {
+    throw new ConfigError("RECALLKIT_STORE=postgres also needs RECALLKIT_PG_URL");
+  }
+
+  return {
+    store: e.RECALLKIT_STORE,
+    db: expand(e.RECALLKIT_DB ?? join(home, ".recallkit", "memory.db")),
+    pgUrl: e.RECALLKIT_PG_URL,
+    owner: e.RECALLKIT_OWNER,
+    namespace: e.RECALLKIT_NAMESPACE,
+    embed: e.RECALLKIT_EMBED,
+    embedModel: e.RECALLKIT_EMBED_MODEL,
+    rerank: e.RECALLKIT_RERANK,
+    retrievers: [...new Set(e.RECALLKIT_RETRIEVERS)],
+    llm: e.LLM_MODELS.length === 0 ? null : llmConfig(e, expand, home),
+  };
+}
+
+function llmConfig(e: z.infer<typeof Env>, expand: (p: string) => string, home: string): LlmConfig {
+  const baseUrl = e.LLM_BASE_URL.replace(/\/+$/, "");
+  const local = isLocalUrl(baseUrl);
+  const apiKey = e.LLM_API_KEY ?? (isOpenRouterUrl(baseUrl) ? e.OPENROUTER_API_KEY : undefined);
+  if (apiKey && !local && !baseUrl.startsWith("https:")) {
+    throw new ConfigError("LLM_BASE_URL must use https when an API key is set");
+  }
+  return {
+    baseUrl,
+    apiKey,
+    models: e.LLM_MODELS,
+    rpm: e.LLM_RPM ?? (local ? null : HOSTED_RPM),
+    maxRequestsPerDay: e.LLM_MAX_REQUESTS_PER_DAY ?? (local ? null : HOSTED_REQUESTS_PER_DAY),
+    maxUsd: e.LLM_MAX_USD,
+    stateDir: expand(e.LLM_STATE_DIR ?? join(home, ".recallkit", "llm")),
+    timeoutMs: e.LLM_TIMEOUT_MS,
+  };
+}

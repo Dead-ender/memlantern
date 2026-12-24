@@ -1,0 +1,120 @@
+export type Finding = { kind: string };
+
+const B = "(?<![A-Za-z0-9])";
+
+/** Shapes that are secrets wherever they appear. */
+const SHAPES: [kind: string, pattern: RegExp][] = [
+  ["private key", /-----BEGIN (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----/],
+  ["API key", new RegExp(`${B}sk-(?=[A-Za-z0-9_-]{0,200}\\d)[A-Za-z0-9_-]{20,}`)],
+  ["GitHub token", new RegExp(`${B}(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})`)],
+  ["GitLab token", new RegExp(`${B}glpat-[A-Za-z0-9_-]{20,}`)],
+  ["AWS access key", new RegExp(`${B}(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])`)],
+  ["Slack token", new RegExp(`${B}xox[abeprs]-[A-Za-z0-9-]{10,}`)],
+  ["Slack webhook", /hooks\.slack\.com\/services\/[A-Za-z0-9/]{20,}/],
+  [
+    "Google credential",
+    new RegExp(`${B}(?:AIza[A-Za-z0-9_-]{35}|GOCSPX-[A-Za-z0-9_-]{20,}|ya29\\.[A-Za-z0-9_-]{20,})`),
+  ],
+  ["Hugging Face token", new RegExp(`${B}hf_[A-Za-z0-9]{30,}`)],
+  ["npm token", new RegExp(`${B}npm_[A-Za-z0-9]{30,}`)],
+  ["PyPI token", new RegExp(`${B}pypi-[A-Za-z0-9_-]{40,}`)],
+  ["Stripe key", new RegExp(`${B}(?:sk|rk|whsec)_(?:live_|test_)?[A-Za-z0-9]{20,}`)],
+  ["SendGrid key", new RegExp(`${B}SG\\.[A-Za-z0-9_-]{16,}\\.[A-Za-z0-9_-]{20,}`)],
+  ["DigitalOcean token", new RegExp(`${B}do[opr]_v1_[a-f0-9]{40,}`)],
+  ["Shopify token", new RegExp(`${B}shp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}`)],
+  ["Telegram bot token", new RegExp(`${B}\\d{8,10}:AA[A-Za-z0-9_-]{32,34}(?![A-Za-z0-9_-])`)],
+  [
+    "JWT",
+    new RegExp(`${B}eyJ[A-Za-z0-9_-]{10,2000}\\.eyJ[A-Za-z0-9_-]{10,4000}\\.[A-Za-z0-9_-]{10,}`),
+  ],
+  [
+    "authorization header",
+    new RegExp(
+      `${B}(?:bearer|basic)\\s+(?=[A-Za-z0-9._~+/-]{0,200}\\d)[A-Za-z0-9._~+/-]{20,}`,
+      "i",
+    ),
+  ],
+  ["password in URL", /:\/\/[^\s:/@]{1,100}:(?![$<{*])[^\s/@]{3,200}@/],
+  ["PIN", /\b(?:PIN\s{0,3}(?:is|:|=)\s{0,3}\d{4,8}|passcode\s{1,3}\d{4,10})\b/i],
+];
+
+const PASSWORD_WORD = "(?:password|passwd|passcode|passphrase|pwd|(?<![A-Za-z])(?:pass|pw))";
+const PASSWORD_ASSIGNED = new RegExp(
+  `${PASSWORD_WORD}(?:["']?\\s{0,5}(?:is\\s{0,3})?[:=]\\s{0,5}|\\s{1,3}-\\s{1,3})(?:"([^"\\n]{4,200})"|'([^'\\n]{4,200})'|([^\\s"',;]{4,200}))`,
+  "gi",
+);
+/** "password for the wifi is X" and "the wifi password's X". */
+const PASSWORD_STATED = new RegExp(
+  `${PASSWORD_WORD}(?:\\s{1,5}(?:for|to|of|on)\\s[^\\n.:]{1,40}?)?(?:\\s{1,5}is|['’]s)\\s{1,5}["']?([^\\s"',;]{4,200})`,
+  "gi",
+);
+/** What people write after "password:" when it is not a password. */
+const NOT_A_PASSWORD =
+  /^(?:\*+|\d+-?(?:char|digit|letter|word|symbol|month|day).*|[<${[].*|process\.env.*|os\.environ.*|(?:required|optional|must|should|needs?|none|null|undefined|true|false|unknown|forgotten|expired|reset|string|changed|hidden|redacted|empty|missing|invalid|incorrect|protected|same|stored|managed)\b.*)$/i;
+
+/** `API_KEY=...`, `client_secret = "..."`, `token: ...` followed by one long token. */
+const SECRET_ASSIGNED =
+  /(?:secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key|credential)s?(?:[_-]\w{1,30})?["']?\s{0,5}(?:[:=]|\bis\b)\s{0,5}["']?([A-Za-z0-9_+/=.-]{16,500})/gi;
+/** A long random token shortly after one of these words, without an assignment. */
+const SECRET_NEARBY =
+  /\b(?:secret|token|key|credential)s?\b[^\n]{0,40}?(?<![A-Za-z0-9_+/=-])([A-Za-z0-9_+/=-]{20,500})/gi;
+
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const HEX = /^[0-9a-f]+$/i;
+
+function entropy(text: string): number {
+  const counts = new Map<string, number>();
+  for (const char of text) counts.set(char, (counts.get(char) ?? 0) + 1);
+  let bits = 0;
+  for (const n of counts.values()) bits -= (n / text.length) * Math.log2(n / text.length);
+  return bits;
+}
+
+function looksRandom(token: string): boolean {
+  return /\d/.test(token) && /[a-z]/i.test(token) && !UUID.test(token) && entropy(token) >= 3;
+}
+
+/** Readable names such as `phase-2-core-plan` are long but not random. */
+function isSlug(token: string): boolean {
+  const parts = token.split(/[-_/=+]+/).filter(Boolean);
+  return (
+    parts.length >= 3 && parts.every((part) => /^(?:[A-Za-z]?[a-z]+|\d{1,4}|\w{1,3})$/.test(part))
+  );
+}
+
+/** Undo full-width letters and invisible characters used to break up a key. */
+function normalise(text: string): string {
+  return text.normalize("NFKC").replace(/\p{Default_Ignorable_Code_Point}/gu, "");
+}
+
+function some(text: string, pattern: RegExp, test: (value: string) => boolean): boolean {
+  for (const match of text.matchAll(pattern)) {
+    const value = match.slice(1).find((group) => group !== undefined);
+    if (value !== undefined && test(value)) return true;
+  }
+  return false;
+}
+
+/** Kinds of credential found in the text. The secret itself is never returned. */
+export function findCredentials(input: string): Finding[] {
+  const text = normalise(input);
+  const kinds = new Set<string>();
+  for (const [kind, pattern] of SHAPES) if (pattern.test(text)) kinds.add(kind);
+  if (
+    some(text, PASSWORD_ASSIGNED, (value) => !NOT_A_PASSWORD.test(value)) ||
+    some(
+      text,
+      PASSWORD_STATED,
+      (value) => /\d|[^\w.!?)-]/.test(value) && !NOT_A_PASSWORD.test(value),
+    )
+  ) {
+    kinds.add("password");
+  }
+  if (
+    some(text, SECRET_ASSIGNED, looksRandom) ||
+    some(text, SECRET_NEARBY, (value) => looksRandom(value) && !HEX.test(value) && !isSlug(value))
+  ) {
+    kinds.add("secret");
+  }
+  return [...kinds].map((kind) => ({ kind }));
+}
