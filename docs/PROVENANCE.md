@@ -31,11 +31,12 @@ OSI-approved but not permissive; it is a development tool only.
 
 ## Models
 
-| Model                                                                        | Used for           | Licence    |
-| ---------------------------------------------------------------------------- | ------------------ | ---------- |
-| `Xenova/bge-small-en-v1.5` (from `BAAI/bge-small-en-v1.5`)                   | runtime embeddings | MIT        |
-| `Xenova/ms-marco-MiniLM-L-6-v2` (from `cross-encoder/ms-marco-MiniLM-L6-v2`) | reranker           | Apache-2.0 |
-| `nomic-embed-text`                                                           | eval embeddings    | Apache-2.0 |
+| Model                                                                        | Used for                           | Licence    |
+| ---------------------------------------------------------------------------- | ---------------------------------- | ---------- |
+| `Xenova/bge-small-en-v1.5` (from `BAAI/bge-small-en-v1.5`)                   | runtime embeddings                 | MIT        |
+| `Xenova/ms-marco-MiniLM-L-6-v2` (from `cross-encoder/ms-marco-MiniLM-L6-v2`) | reranker                           | Apache-2.0 |
+| `nomic-embed-text`                                                           | eval embeddings                    | Apache-2.0 |
+| `qwen3.5:9b` (Ollama library)                                                | eval LLM: extraction, agent, judge | Apache-2.0 |
 
 ## Shipped dependencies
 

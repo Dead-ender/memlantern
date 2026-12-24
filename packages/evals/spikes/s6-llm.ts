@@ -1,10 +1,10 @@
 // S6: can a model do a tool-calling loop and return JSON in a fixed shape?
-// Run: LLM_BASE_URL=http://localhost:11434/v1 node s6-llm.ts qwen3.5:9b [runs]
+// Run: LLM_BASE_URL=http://localhost:11434/v1 node s6-llm.ts <model> [runs] [thinking for tool loop: none|high]
 import { z } from "zod";
 
 const base = process.env.LLM_BASE_URL ?? "http://localhost:11434/v1";
 const key = process.env.LLM_API_KEY ?? process.env.OPENROUTER_API_KEY ?? "none";
-const [model = "qwen3.5:9b", runs = "5"] = process.argv.slice(2);
+const [model = "qwen3.5:9b", runs = "5", effort = "high"] = process.argv.slice(2);
 type Call = { id: string; function: { name: string; arguments: string } };
 type Msg = { role: string; content: string | null; tool_calls?: Call[]; tool_call_id?: string };
 
@@ -53,7 +53,7 @@ async function toolLoop(): Promise<string> {
   ];
   const seen: string[] = [];
   for (let step = 0; step < 6; step++) {
-    const reply = await chat(messages, { tools });
+    const reply = await chat(messages, { tools, reasoning_effort: effort });
     messages.push(reply);
     if (!reply.tool_calls?.length) break;
     for (const call of reply.tool_calls) {
