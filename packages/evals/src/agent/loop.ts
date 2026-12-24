@@ -13,9 +13,11 @@ export type Chat = {
   silent: number;
 };
 
-export async function toolList(client: Client): Promise<object[]> {
+export async function toolList(client: Client, hidden: string[] = []): Promise<object[]> {
   if (!client.getServerCapabilities()?.tools) return [];
-  return (await client.listTools()).tools.map(({ name, description, inputSchema }) => ({
+  const { tools } = await client.listTools();
+  const shown = tools.filter((tool) => !hidden.includes(tool.name));
+  return shown.map(({ name, description, inputSchema }) => ({
     type: "function",
     function: { name, description, parameters: inputSchema },
   }));
@@ -28,8 +30,9 @@ export async function runChat(
   system: string,
   texts: string[],
   maxSteps = 8,
+  hidden: string[] = [],
 ): Promise<Chat> {
-  const tools = await toolList(client);
+  const tools = await toolList(client, hidden);
   const messages: ChatMessage[] = [{ role: "system", content: system }];
   const calls: Call[] = [];
   let answer = "";
@@ -66,7 +69,14 @@ export async function runChat(
         break;
       }
       for (const call of toolCalls) {
-        const done = await use(client, call.name, call.arguments);
+        const done = hidden.includes(call.name)
+          ? {
+              name: call.name,
+              input: call.arguments,
+              error: true,
+              output: "There is no such tool.",
+            }
+          : await use(client, call.name, call.arguments);
         calls.push(done);
         messages.push({ role: "tool", toolCallId: call.id, content: done.output });
       }

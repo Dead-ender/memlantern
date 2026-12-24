@@ -22,6 +22,8 @@ const answer = ({ messages = [], tools }: Body): object => {
   const last = messages.at(-1);
   const text = (content: string) => ({ role: "assistant", content });
   if (system.includes('"verdict"')) return text('{"verdict":"independent","note":null}');
+  if (system.includes("You grade answers"))
+    return text('{"reason":"r","content":true,"stale":false}');
   if (system.includes('"links"')) return text('{"links":[]}');
   if (system.includes('"unsupported"')) return text('{"unsupported":[]}');
   if (system.includes('"searches"')) return text('{"searches":["user"]}');
@@ -77,7 +79,7 @@ const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 function start(n: number, base: string, ...args: string[]) {
   const child = spawn(
     process.execPath,
-    [run, "--suite", "a,c", "--systems", "none,official,recallkit", "--only=-01", ...args],
+    [run, "--suite", "a,c,m", "--systems", "none,official,recallkit", "--only=-01", ...args],
     {
       env: {
         PATH: process.env.PATH ?? "",

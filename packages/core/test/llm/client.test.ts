@@ -83,7 +83,7 @@ const ask = (text: string, extra: Partial<ChatRequest> = {}): ChatRequest => ({
 test("sends the request and returns the answer", async () => {
   replies = [ok("hello")];
   const answer = await make().chat(
-    ask("hi", { temperature: 0, thinking: true, json: true, maxTokens: 9 }),
+    ask("hi", { temperature: 0, thinking: true, json: true, maxTokens: 9, seed: 17 }),
   );
   expect(answer).toMatchObject({ content: "hello", model: "served", cached: false, toolCalls: [] });
   expect(sent[0]?.url).toBe("https://openrouter.ai/api/v1/chat/completions");
@@ -92,6 +92,7 @@ test("sends the request and returns the answer", async () => {
     model: "a:free",
     temperature: 0,
     max_tokens: 9,
+    seed: 17,
     reasoning_effort: "high",
     response_format: { type: "json_object" },
   });

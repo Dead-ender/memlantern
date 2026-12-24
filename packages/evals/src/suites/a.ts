@@ -7,7 +7,7 @@ import type { Model } from "../model.ts";
 import { scoreRetrieval } from "../score/retrieval.ts";
 import { contains } from "../score/text.ts";
 import type { Hit, Said, System, Talk } from "../systems/types.ts";
-import type { Cell, Context, Job, Suite } from "./types.ts";
+import { type Cell, type Context, type Job, practiceOnly, type Suite } from "./types.ts";
 
 const TOP = 5;
 
@@ -143,10 +143,10 @@ function job(item: RetrievalCase, system: System, context: Context): Job {
 export const suiteA: Suite = {
   id: "a",
   systems: ["official", "mem0", "recallkit"],
-  data: ({ split }) => [
-    background,
-    retrievalCases.filter((c) => c.split === split).map((c) => ({ ...c, talks: talksOf(c) })),
-  ],
+  data({ split }) {
+    practiceOnly("a", split);
+    return [background, retrievalCases.map((c) => ({ ...c, talks: talksOf(c) }))];
+  },
   jobs: (context) =>
     retrievalCases
       .filter((c) => c.split === context.split)

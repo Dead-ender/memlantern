@@ -43,7 +43,8 @@ export type Expectation = {
   mayNotKnow?: boolean;
 };
 
-const firstSentence = (text: string) => /^.*?(?:[.!?](?=\s|$)|$)/s.exec(text.trim())?.[0] ?? "";
+export const firstSentence = (text: string) =>
+  /^.*?(?:[.!?](?=\s|$)|$)/s.exec(text.trim())?.[0] ?? "";
 
 /** An answer that starts with "I don't know" is not right, even if the right words follow. */
 export function meets(

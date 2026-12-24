@@ -7,6 +7,8 @@ import type { System } from "./types.ts";
 export const none: System = {
   id: "none",
   version: "-",
+  reads: [],
+  accounts: true,
   async open() {
     const server = new McpServer({ name: "none", version: "0" });
     const client = new Client({ name: "recallkit-evals", version: "0" });

@@ -205,6 +205,8 @@ test("a system that cannot start is reported, and tried again next time", async 
   const broken = {
     id: "broken",
     version: "1",
+    reads: [],
+    accounts: true,
     open: async () => {
       throw new Error("no such file");
     },

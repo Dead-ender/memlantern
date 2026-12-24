@@ -33,6 +33,12 @@ export type Suite = {
   jobs(context: Context): Job[];
 };
 
+/** For suites whose final questions were replaced by those of suite m. */
+export function practiceOnly(id: string, split: Split): void {
+  if (split === "test")
+    throw new Error(`suite ${id} has practice cases only. The final questions are in suite m.`);
+}
+
 /** Gives out empty folders inside one work folder. */
 export function spaces(work: string, base: Omit<Space, "dir" | "env">): Context["space"] {
   rmSync(work, { recursive: true, force: true });

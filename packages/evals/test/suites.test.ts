@@ -20,17 +20,17 @@ const count = <T>(items: T[], key: (item: T) => string) =>
 
 describe("datasets", () => {
   test("have the planned sizes and unique names", () => {
-    expect(count(retrievalCases, (c) => c.split)).toEqual({ dev: 16, test: 32 });
+    expect(count(retrievalCases, (c) => c.split)).toEqual({ dev: 16 });
     expect(count(retrievalCases, (c) => c.category)).toEqual({
-      direct: 8,
-      "two-hop": 8,
-      correction: 8,
-      exact: 8,
-      time: 6,
-      nothing: 4,
-      noise: 6,
+      direct: 3,
+      "two-hop": 3,
+      correction: 3,
+      exact: 2,
+      time: 2,
+      nothing: 1,
+      noise: 2,
     });
-    expect(count(agentTasks, (t) => t.split)).toEqual({ dev: 12, test: 24 });
+    expect(count(agentTasks, (t) => t.split)).toEqual({ dev: 12 });
     expect(count(secretCases, (c) => `${c.split} ${c.secret}`)).toMatchObject({
       "test true": 40,
       "test false": 40,

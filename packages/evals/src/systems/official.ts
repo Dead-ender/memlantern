@@ -58,8 +58,16 @@ async function searchWords(model: Model, query: string): Promise<string[]> {
 export const official: System = {
   id: "official",
   version: pkg.version,
+  reads: ["read_graph", "search_nodes", "open_nodes"],
+  accounts: false,
   open: (space) =>
-    spawnServer([bin], space.dir, { MEMORY_FILE_PATH: join(space.dir, "memory.jsonl") }),
+    spawnServer(
+      [bin],
+      space.dir,
+      { MEMORY_FILE_PATH: join(space.dir, "memory.jsonl") },
+      space.clock,
+    ),
+  probe: async (client) => (await mustCall(client, "read_graph", {})).text,
   write: (client, talk, model) => agenticIngest(client, talk, model),
   async search(client, query, { limit }, model) {
     const found = new Map<string, Hit>();
