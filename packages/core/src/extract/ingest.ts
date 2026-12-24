@@ -318,7 +318,8 @@ class Run {
           source,
         }));
       });
-    const safe = items.filter(({ subject, fact }) => {
+    const named = underUser(items);
+    const safe = named.filter(({ subject, fact }) => {
       try {
         assertSafeFact(subject, fact);
         return true;
@@ -534,6 +535,27 @@ function containsWords(text: string, part: string): boolean {
 /** Models like to call every speaker "user". In a conversation between people with names that mixes them up. */
 const speaker = (subject: string, role: string) =>
   subject.toLowerCase() === "user" && role.toLowerCase() !== "user" ? role : subject;
+
+/**
+ * Facts about the user belong under "user", also when they said "I'm Rohan" and the model used the name.
+ * Otherwise a later "I quit my job" has nothing to replace.
+ */
+function underUser<T extends { subject: string; fact: string; source: Said }>(items: T[]): T[] {
+  const isUser = (name: string) => name.toLowerCase() === "user";
+  const names = new Set<string>();
+  for (const { subject, fact, source } of items) {
+    if (!isUser(source.role)) continue;
+    const name = isUser(subject)
+      ? /^(?:is (?:named|called)|(?:first )?name is) ([^,.]{1,60})$/i.exec(fact)?.[1]
+      : /^is the user$/i.test(fact) && subject;
+    if (name) names.add(name.toLowerCase());
+  }
+  return items.map((item) => {
+    if (!isUser(item.source.role) || !names.has(item.subject.toLowerCase())) return item;
+    const fact = /^is the user$/i.test(item.fact) ? `is named ${item.subject}` : item.fact;
+    return { ...item, subject: "user", fact };
+  });
+}
 
 const subjectOf = (fact: Fact | undefined) => fact?.subject.toLowerCase();
 
