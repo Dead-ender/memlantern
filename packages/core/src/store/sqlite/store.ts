@@ -283,7 +283,7 @@ export class SqliteStore implements Store {
     if (this.#same(scope, subject, body)) return null;
     const row = this.#get(
       `select ${FACT} from facts f where f.same_key = ? and f.state = 'forgotten'
-       and f.owner = ? and f.namespace = ? order by f.forgotten_at desc limit 1`,
+       and f.owner = ? and f.namespace = ? order by f.forgotten_at desc, f.num desc limit 1`,
       sameKey(subject, body),
       scope.owner,
       scope.namespace,

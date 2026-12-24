@@ -10,7 +10,14 @@
     "@huggingface/transformers": "4.3.2",
     "@opentelemetry/api": "1.10.0",
     "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
+    "pg": "8.23.1",
     "sqlite-vec": "0.1.9",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@electric-sql/pglite-pgvector": "0.2.0",
+    "@electric-sql/pglite-socket": "0.3.5",
+    "@types/pg": "8.23.1"
   }
 }
