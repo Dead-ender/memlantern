@@ -25,7 +25,7 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 | ---------------------- | ------- | --------------------------------------------------------- | ------------------------- |
 | Official memory server | 2.2.4   | npm `@modelcontextprotocol/server-memory`                 | MIT, moving to Apache-2.0 |
 | Zod                    | 4.6.7   | npm `zod`                                                 | MIT                       |
-| Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/spikes/mem0`    | Apache-2.0                |
+| Mem0                   | 3.3.1   | npm `mem0ai`, isolated in `packages/evals/mem0`           | Apache-2.0                |
 | Ollama                 | 0.40.25 | ollama release on GitHub, checksum and signature verified | MIT                       |
 
 ## Models
@@ -53,5 +53,6 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 | Piece                  | Used for                     | Source                                                                                 |
 | ---------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
 | Reciprocal Rank Fusion | combining the search results | Cormack, Clarke and Buettcher, SIGIR 2009; implemented here from the published formula |
+| LoCoMo                 | eval suite B, not included   | github.com/snap-research/locomo, CC BY-NC 4.0; Maharana et al., ACL 2024               |
 
-No datasets yet.
+The conversations, tasks and facts in `packages/evals/datasets` are invented for this project.

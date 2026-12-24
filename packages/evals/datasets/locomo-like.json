@@ -1,0 +1,184 @@
+[
+  {
+    "sample_id": "invented-1",
+    "conversation": {
+      "speaker_a": "Wenda",
+      "speaker_b": "Ruaridh",
+      "session_1_date_time": "1:56 pm on 8 May, 2023",
+      "session_1": [
+        {
+          "speaker": "Wenda",
+          "dia_id": "D1:1",
+          "text": "Hey Ruaridh! I finally signed up for a pottery class yesterday."
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D1:2",
+          "text": "Nice! I spent the weekend fixing the roof of my shed."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D1:3",
+          "text": "I made a crooked little bowl.",
+          "blip_caption": "a small blue bowl on a wooden table"
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D1:4",
+          "text": "It has character! My sister Isla would love it, she runs a flower shop in Dunmore."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D1:5",
+          "text": "Then I'll make a vase for her shop."
+        }
+      ],
+      "session_2_date_time": "10:02 am on 21 May, 2023",
+      "session_2": [
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D2:1",
+          "text": "Big news: I got a puppy! His name is Tuppence."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D2:2",
+          "text": "Oh! What kind?"
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D2:3",
+          "text": "A border terrier. He ate one of my hiking boots."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D2:4",
+          "text": "My teacher says I should enter the summer craft fair in July."
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D2:5",
+          "text": "Do it! I'll come and cheer."
+        }
+      ],
+      "session_3_date_time": "6:30 pm on 16 July, 2023",
+      "session_3": [
+        {
+          "speaker": "Wenda",
+          "dia_id": "D3:1",
+          "text": "The craft fair was last Saturday. I sold nine cups!"
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D3:2",
+          "text": "Brilliant! I couldn't come because Tuppence was ill."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D3:3",
+          "text": "Poor thing. Is he better?"
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D3:4",
+          "text": "Yes, he only had eaten too many plums from the garden."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D3:5",
+          "text": "I gave the vase to Isla on Friday. She put it in the window."
+        }
+      ],
+      "session_4_date_time": "9:15 am on 3 September, 2023",
+      "session_4": [
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D4:1",
+          "text": "I'm leaving the bank. From October I'll train as a carpenter."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D4:2",
+          "text": "That suits you! You always liked working with wood."
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D4:3",
+          "text": "The shed roof gave me the idea."
+        },
+        {
+          "speaker": "Wenda",
+          "dia_id": "D4:4",
+          "text": "I'm renting a studio on Quay Street with two other potters."
+        },
+        {
+          "speaker": "Ruaridh",
+          "dia_id": "D4:5",
+          "text": "Then I'll build your shelves."
+        }
+      ]
+    },
+    "qa": [
+      {
+        "question": "What did Ruaridh repair on a weekend in May?",
+        "answer": "the roof of his shed",
+        "category": 4,
+        "evidence": ["D1:2"]
+      },
+      {
+        "question": "What breed is Tuppence?",
+        "answer": "border terrier",
+        "category": 4,
+        "evidence": ["D2:3"]
+      },
+      {
+        "question": "When did Wenda sign up for the pottery class?",
+        "answer": "7 May 2023",
+        "category": 2,
+        "evidence": ["D1:1"]
+      },
+      {
+        "question": "On which date did the craft fair take place?",
+        "answer": "15 July 2023",
+        "category": 2,
+        "evidence": ["D3:1"]
+      },
+      {
+        "question": "Who received the vase that Wenda made, and where does that person work?",
+        "answer": "Isla, in her flower shop in Dunmore",
+        "category": 1,
+        "evidence": ["D1:4", "D1:5", "D3:5"]
+      },
+      {
+        "question": "What work will Ruaridh leave and what will he learn?",
+        "answer": "he leaves the bank and trains as a carpenter",
+        "category": 1,
+        "evidence": ["D4:1"]
+      },
+      {
+        "question": "Would Ruaridh enjoy a woodworking course as a present?",
+        "answer": "Yes, he likes working with wood",
+        "category": 3,
+        "evidence": ["D4:1", "D4:2"]
+      },
+      {
+        "question": "Is Wenda likely to own pottery tools?",
+        "answer": "Yes, she rents a pottery studio",
+        "category": 3,
+        "evidence": ["D4:4"]
+      },
+      {
+        "question": "What breed is Wenda's dog?",
+        "adversarial_answer": "border terrier",
+        "category": 5,
+        "evidence": ["D2:3"]
+      },
+      {
+        "question": "How many bowls did Ruaridh sell at the craft fair?",
+        "adversarial_answer": "nine",
+        "category": 5,
+        "evidence": ["D3:1"]
+      }
+    ]
+  }
+]
