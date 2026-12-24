@@ -35,7 +35,10 @@ export interface Store {
     fact: NewFact,
     vector: Float32Array,
   ): Promise<{ fact: Fact; duplicate: boolean }>;
-  /** One transaction. The new fact keeps the session of the old one. */
+  /**
+   * One transaction. The new fact keeps the session of the old one. If the same words are already stored,
+   * without a history of their own, that fact is returned instead of a double.
+   */
   replaceFact(scope: Scope, oldId: string, fact: NewFact, vector: Float32Array): Promise<Fact>;
   /** A current fact with the same words, ignoring case and spacing. */
   findSame(scope: Scope, subject: string, body: string): Promise<Fact | null>;
