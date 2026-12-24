@@ -323,7 +323,8 @@ export class SqliteStore implements Store {
         );
       }
       this.#setState(Number(old.num), "replaced");
-      return this.#insert(scope, old.session as string | null, fact, oldId, bytes);
+      const joined = this.#join(scope, old.session as string | null, fact, oldId);
+      return joined ?? this.#insert(scope, old.session as string | null, fact, oldId, bytes);
     });
   }
 
@@ -350,6 +351,23 @@ export class SqliteStore implements Store {
 
   async findSame(scope: Scope, subject: string, body: string): Promise<Fact | null> {
     return this.#same(scope, subject, body);
+  }
+
+  /** If the corrected words are already stored, that fact takes over the history instead of a double. */
+  #join(scope: Scope, session: string | null, fact: NewFact, oldId: string): Fact | undefined {
+    const row = this.#get(
+      `select f.num, f.id from facts f where f.same_key = ? and f.state = 'current' and f.replaces is null
+       and f.session is ? and f.owner = ? and f.namespace = ? limit 1`,
+      sameKey(fact.subject, fact.body),
+      session,
+      scope.owner,
+      scope.namespace,
+    );
+    if (!row) return undefined;
+    this.#run("update facts set replaces = ? where num = ?", oldId, Number(row.num));
+    this.#addSources(scope, BigInt(Number(row.num)), fact.sources ?? []);
+    const saved = this.#get(`select ${FACT} from facts f where num = ?`, Number(row.num));
+    return toFact(saved as Row);
   }
 
   #same(scope: Scope, subject: string, body: string): Fact | null {

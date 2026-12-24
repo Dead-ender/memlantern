@@ -105,6 +105,36 @@ export function storeContract(
       expect(await store.exportAll(mina, { audit: true })).toHaveLength(2);
     });
 
+    test("correcting a fact to words that are already stored joins the two", async () => {
+      const old = await add(mina, "city", "lives in Jaipur");
+      const known = await add(mina, "city", "lives in Pune");
+      const now = await replace(mina, old, "Lives in Pune");
+      expect(now).toMatchObject({ id: known.id, replaces: old.id, state: "current" });
+      expect(await words(mina, "city")).toEqual([known.id]);
+      await store.forgetFact(mina, known.id, "asked");
+      expect(await words(mina, "city", 5, { includeReplaced: true })).toEqual([]);
+    });
+
+    test("facts of another session or with a history of their own are not joined", async () => {
+      const s1 = { ...mina, session: "s1" };
+      const own = await add(s1, "pet", "has a cat");
+      await add(mina, "pet", "has a dog");
+      expect((await replace(s1, own, "has a dog")).session).toBe("s1");
+      const a = await add(mina, "city", "lives in Agra");
+      const b = await replace(mina, a, "lives in Pune");
+      const c = await add(mina, "city", "lives in Delhi");
+      const d = await replace(mina, c, "lives in Pune");
+      expect(d.id).not.toBe(b.id);
+      expect(d.replaces).toBe(c.id);
+    });
+
+    test("a correction can repeat the same words", async () => {
+      const a = await add(mina, "city", "lives in pune");
+      const b = await replace(mina, a, "lives in Pune");
+      expect(b).toMatchObject({ body: "lives in Pune", replaces: a.id });
+      expect(await words(mina, "Pune")).toEqual([b.id]);
+    });
+
     test("a correction that fails half way changes nothing", async () => {
       const old = await add(mina, "city", "lives in Jaipur");
       const wrongSize = new Float32Array(3).fill(1);
