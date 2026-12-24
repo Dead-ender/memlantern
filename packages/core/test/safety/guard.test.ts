@@ -25,6 +25,8 @@ test.each([
   ["padded namespace", { owner: "a", namespace: "work " }],
   ["control character", { owner: "a", namespace: "a\u0000b" }],
   ["invisible character", { owner: "a", namespace: "a\u200bb" }],
+  ["decomposed accent", { owner: "cafe\u0301", namespace: "a" }],
+  ["line separator", { owner: "a", namespace: "a\u2028b" }],
   ["too long", { owner: "a", namespace: "x".repeat(129) }],
   ["empty session", { owner: "a", namespace: "a", session: "" }],
 ])("refuses scope: %s", (_, scope) => {

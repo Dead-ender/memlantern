@@ -127,6 +127,15 @@ describe("rate limit", () => {
   });
 });
 
+test("a clock set back does not stall requests", async () => {
+  const client = make({ rpm: 1 });
+  await client.chat(ask("1"));
+  now -= 3600_000;
+  const before = now;
+  await client.chat(ask("2"));
+  expect(now - before).toBeLessThanOrEqual(60_000);
+});
+
 describe("daily budget", () => {
   test("stops at the limit, survives a restart and resets on the next UTC day", async () => {
     const first = make({ maxRequestsPerDay: 2 });
@@ -169,6 +178,21 @@ describe("cache", () => {
     await make({ models: ["b:free"] }).chat(ask("same", { repeat: 1 }));
     expect(sent).toHaveLength(4);
     expect(JSON.stringify(sent[0]?.body)).not.toContain("repeat");
+  });
+  test("identical requests made at the same time are sent once", async () => {
+    const client = make();
+    const answers = await Promise.all([1, 2, 3].map(() => client.chat(ask("same"))));
+    expect(answers.map((a) => a.content)).toEqual(["default", "default", "default"]);
+    expect(sent).toHaveLength(1);
+    await Promise.all([1, 2, 3].map((repeat) => client.chat(ask("same", { repeat }))));
+    expect(sent).toHaveLength(4);
+  });
+  test("an empty answer is retried and never cached", async () => {
+    replies = [ok(""), ok(" \n"), ok("real")];
+    const client = make();
+    expect((await client.chat(ask("x"))).content).toBe("real");
+    expect((await client.chat(ask("x"))).content).toBe("real");
+    expect(sent).toHaveLength(3);
   });
   test("cut-off answers and failures are not cached", async () => {
     replies = [

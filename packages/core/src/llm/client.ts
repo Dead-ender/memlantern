@@ -84,6 +84,8 @@ export class LlmClient {
   readonly #deps: Deps;
   readonly #state: LlmState;
   readonly #limiter: RateLimiter;
+  /** Requests on their way, so that identical ones made together are sent once. */
+  readonly #pending = new Map<string, Promise<ChatAnswer>>();
 
   constructor(config: LlmConfig, deps: Partial<Deps> = {}) {
     this.#config = config;
@@ -134,6 +136,14 @@ export class LlmClient {
     const hit = this.#state.cached(key) as ChatAnswer | undefined;
     if (hit) return { ...hit, cached: true };
 
+    const pending = this.#pending.get(key);
+    if (pending) return pending;
+    const answer = this.#request(model, body, key).finally(() => this.#pending.delete(key));
+    this.#pending.set(key, answer);
+    return answer;
+  }
+
+  async #request(model: string, body: string, key: string): Promise<ChatAnswer> {
     for (let attempt = 1; ; attempt++) {
       await this.#limiter.take();
       this.#checkCost(model);
@@ -214,7 +224,12 @@ export class LlmClient {
     }
     const reply = Reply.safeParse(data);
     const choice = reply.data?.choices[0];
-    if (!reply.data || !choice) {
+    // An empty answer is a failure, unless the model called a tool or ran out of room.
+    const empty =
+      !choice?.message.content?.trim() &&
+      !choice?.message.tool_calls?.length &&
+      choice?.finish_reason !== "length";
+    if (!reply.data || !choice || empty) {
       log(false, status);
       return { error: new LlmError("The LLM server sent an unusable answer", status), retry: true };
     }

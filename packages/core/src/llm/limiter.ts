@@ -28,7 +28,10 @@ export class RateLimiter {
     if (this.#rpm === null) return;
     for (;;) {
       const now = this.#now();
-      this.#recent = this.#recent.filter((at) => at > now - WINDOW_MS);
+      // A time in the future means the clock was set back; treat it as just now.
+      this.#recent = this.#recent
+        .filter((at) => at > now - WINDOW_MS)
+        .map((at) => Math.min(at, now));
       const oldest = this.#recent[0];
       if (oldest === undefined || this.#recent.length < this.#rpm) {
         this.#recent.push(now);

@@ -76,6 +76,11 @@ const secrets: [string, string][] = [
   ["pass colon", "pass: Tiger@99x"],
   ["passcode", "passcode 4821"],
   ["password on next line", "password:\nTiger@99"],
+  ["UUID used as an API key", `api key: ${j("3f9a0c7b-e1d2", "-4a5b-8c9d-0e1f2a3b4c5d")}`],
+  ["UUID in an env key", `HEROKU_API_KEY=${j("3f9a0c7b-e1d2", "-4a5b-8c9d-0e1f2a3b4c5d")}`],
+  ["password arrow", "password => Tiger@99"],
+  ["env pass", "DB_PASS=Tiger@99"],
+  ["plain word after password colon", "password: sunflower"],
   ["zero-width inside a key", j("gh", "p_", body(10), "\u200b", body(26))],
   ["full-width password word", "ｐａｓｓｗｏｒｄ: Mango42tree"],
 ];
@@ -139,6 +144,14 @@ const lookalikes: [string, string][] = [
   ["mountain pass", "The pass is closed in winter"],
   ["exam pass", "Her exam pass rate is 82 percent"],
   ["PIN digits", "The PIN is 4 digits"],
+  ["boarding pass gate", "Boarding pass - Gate B12"],
+  ["boarding pass code", "Boarding pass: 6E2341"],
+  ["bus pass", "Bus pass: monthly"],
+  ["ski pass", "Ski pass: January only"],
+  ["mountain pass colon", "Mountain pass: closed"],
+  ["password dash prose", "Password - Bitwarden stores it"],
+  ["secret file path", "secret: packages/core/src/file2.ts"],
+  ["token id", "token_id: 3f9a0c7b-e1d2-4a5b-8c9d-0e1f2a3b4c5d"],
   ["bearer prose", "The bearer of this ticket gets free entry"],
 ];
 

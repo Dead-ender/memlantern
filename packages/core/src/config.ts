@@ -52,7 +52,7 @@ const Env = z.object({
   LLM_RPM: count.optional(),
   LLM_MAX_REQUESTS_PER_DAY: count.optional(),
   LLM_MAX_USD: z.coerce.number().nonnegative().default(0),
-  LLM_TIMEOUT_MS: count.default(120_000),
+  LLM_TIMEOUT_MS: count.max(3_600_000).default(120_000),
   LLM_STATE_DIR: z.string().optional(),
 });
 
@@ -123,6 +123,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
 function llmConfig(e: z.infer<typeof Env>, expand: (p: string) => string, home: string): LlmConfig {
   const baseUrl = e.LLM_BASE_URL.replace(/\/+$/, "");
+  const { username, password } = new URL(baseUrl);
+  if (username || password) {
+    throw new ConfigError("LLM_BASE_URL must not contain a user name or password; use LLM_API_KEY");
+  }
   const local = isLocalUrl(baseUrl);
   const apiKey = e.LLM_API_KEY ?? (isOpenRouterUrl(baseUrl) ? e.OPENROUTER_API_KEY : undefined);
   if (apiKey && !local && !baseUrl.startsWith("https:")) {

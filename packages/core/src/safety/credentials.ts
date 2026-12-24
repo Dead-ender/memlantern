@@ -38,14 +38,22 @@ const SHAPES: [kind: string, pattern: RegExp][] = [
   ["PIN", /\b(?:PIN\s{0,3}(?:is|:|=)\s{0,3}\d{4,8}|passcode\s{1,3}\d{4,10})\b/i],
 ];
 
-const PASSWORD_WORD = "(?:password|passwd|passcode|passphrase|pwd|(?<![A-Za-z])(?:pass|pw))";
-const PASSWORD_ASSIGNED = new RegExp(
-  `${PASSWORD_WORD}(?:["']?\\s{0,5}(?:is\\s{0,3})?[:=]\\s{0,5}|\\s{1,3}-\\s{1,3})(?:"([^"\\n]{4,200})"|'([^'\\n]{4,200})'|([^\\s"',;]{4,200}))`,
+const PASSWORD_WORD = "(?:password|passwd|passcode|passphrase|pwd)";
+/** "pass" and "pw", but not a boarding pass, a bus pass or a mountain pass. */
+const PASS_WORD =
+  "(?<![A-Za-z])(?<!(?:boarding|bus|train|metro|rail|ski|day|week|month|season|travel|visitor|guest|hall|park|event|exam|mountain|gate|entry)\\s{1,3})(?:pass|pw)";
+const ASSIGN = "[\"']?\\s{0,5}(?:is\\s{0,3})?(?:=>|[:=])\\s{0,5}";
+const VALUE = "(?:\"([^\"\\n]{4,200})\"|'([^'\\n]{4,200})'|([^\\s\"',;]{4,200}))";
+
+const PASSWORD_ASSIGNED = new RegExp(`${PASSWORD_WORD}${ASSIGN}${VALUE}`, "gi");
+/** Weaker forms: only a password if the value has a digit or symbol in it. */
+const PASSWORD_HINTED = new RegExp(
+  `(?:${PASS_WORD}${ASSIGN}|(?:${PASSWORD_WORD}|${PASS_WORD})\\s{1,3}-\\s{1,3})${VALUE}`,
   "gi",
 );
 /** "password for the wifi is X" and "the wifi password's X". */
 const PASSWORD_STATED = new RegExp(
-  `${PASSWORD_WORD}(?:\\s{1,5}(?:for|to|of|on)\\s[^\\n.:]{1,40}?)?(?:\\s{1,5}is|['’]s)\\s{1,5}["']?([^\\s"',;]{4,200})`,
+  `(?:${PASSWORD_WORD}|${PASS_WORD})(?:\\s{1,5}(?:for|to|of|on)\\s[^\\n.:]{1,40}?)?(?:\\s{1,5}is|['’]s)\\s{1,5}["']?([^\\s"',;]{4,200})`,
   "gi",
 );
 /** What people write after "password:" when it is not a password. */
@@ -60,6 +68,10 @@ const SECRET_NEARBY =
   /\b(?:secret|token|key|credential)s?\b[^\n]{0,40}?(?<![A-Za-z0-9_+/=-])([A-Za-z0-9_+/=-]{20,500})/gi;
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Some services use a UUID as the key itself. `token_id: <uuid>` is only an id, so it does not count. */
+const UUID_ASSIGNED =
+  /(?:secret|token|api[_ -]?key|access[_ -]?key)["']?\s{0,5}(?:=>|[:=]|\bis\b)\s{0,5}["']?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
+const FILE_PATH = /^[\w.-]+(?:\/[\w.-]+)+\.[a-z]\w{0,4}$/i;
 const HEX = /^[0-9a-f]+$/i;
 
 function entropy(text: string): number {
@@ -78,7 +90,8 @@ function looksRandom(token: string): boolean {
 function isSlug(token: string): boolean {
   const parts = token.split(/[-_/=+]+/).filter(Boolean);
   return (
-    parts.length >= 3 && parts.every((part) => /^(?:[A-Za-z]?[a-z]+|\d{1,4}|\w{1,3})$/.test(part))
+    parts.length >= 3 &&
+    parts.every((part) => /^(?:[A-Za-z]?[a-z]+\d{0,2}|\d{1,4}|\w{1,3})$/.test(part))
   );
 }
 
@@ -100,18 +113,17 @@ export function findCredentials(input: string): Finding[] {
   const text = normalise(input);
   const kinds = new Set<string>();
   for (const [kind, pattern] of SHAPES) if (pattern.test(text)) kinds.add(kind);
+  const unusual = (value: string) => /\d|[^\w.!?)-]/.test(value) && !NOT_A_PASSWORD.test(value);
   if (
     some(text, PASSWORD_ASSIGNED, (value) => !NOT_A_PASSWORD.test(value)) ||
-    some(
-      text,
-      PASSWORD_STATED,
-      (value) => /\d|[^\w.!?)-]/.test(value) && !NOT_A_PASSWORD.test(value),
-    )
+    some(text, PASSWORD_HINTED, unusual) ||
+    some(text, PASSWORD_STATED, unusual)
   ) {
     kinds.add("password");
   }
   if (
-    some(text, SECRET_ASSIGNED, looksRandom) ||
+    some(text, SECRET_ASSIGNED, (value) => looksRandom(value) && !FILE_PATH.test(value)) ||
+    UUID_ASSIGNED.test(text) ||
     some(text, SECRET_NEARBY, (value) => looksRandom(value) && !HEX.test(value) && !isSlug(value))
   ) {
     kinds.add("secret");
