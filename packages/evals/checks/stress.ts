@@ -16,6 +16,7 @@ import {
 const CITIES = ["Pune", "Delhi", "Kochi", "Agra"];
 const NAMES = ["Ana", "Ben", "Cy", "Dee", "Eli"];
 const SECRET = "Zebra#77x";
+const KEPT = "has an address";
 const words = (fact: Fact) => `${fact.subject}: ${fact.body}`;
 const newFolder = () => mkdtempSync(join(tmpdir(), "stress-"));
 
@@ -184,6 +185,7 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
   let steps = 0;
   let refused = 0;
   let shown = 0;
+  let parts = 0;
   const end = Date.now() + ms;
   while (Date.now() < end && steps < 2500 && problems.length === 0) {
     steps++;
@@ -194,7 +196,15 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
       if (below(5) === 0 && facts.length > 0) {
         const target = pick(facts);
         const byId = new Map(facts.map((fact) => [fact.id, fact]));
-        await engine.forget({ id: target.id });
+        // Sometimes only a part goes. The rest is the same for everyone, so that it often exists already.
+        const part = target.state === "current" && target.body !== KEPT && below(3) === 0;
+        const { kept } = await engine.forget({ id: target.id, ...(part ? { keep: KEPT } : {}) });
+        if (
+          part &&
+          (kept?.body !== KEPT || kept.subject.toLowerCase() !== target.subject.toLowerCase())
+        )
+          problems.push(`the rest of "${words(target)}" was not kept`);
+        if (part) parts++;
         for (let fact: Fact | undefined = target; fact; fact = byId.get(fact.replaces ?? "")) {
           forgotten.add(words(fact));
         }
@@ -246,7 +256,7 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
   await engine.close();
   console.log(
     problems.length > 0 ? "FAIL" : "ok  ",
-    `random use, seed ${seed}: ${steps} steps, ${forgotten.size} forgotten, ${refused} clean errors, ${shown} original words checked`,
+    `random use, seed ${seed}: ${steps} steps, ${forgotten.size} forgotten, ${parts} times only a part, ${refused} clean errors, ${shown} original words checked`,
     ...problems,
   );
   return problems.length === 0;
