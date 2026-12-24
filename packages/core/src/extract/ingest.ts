@@ -65,6 +65,8 @@ const NEIGHBOURS = 3;
 /** Higher than for current facts: the text of forgotten facts goes to the model only if it is really close. */
 const FORGOTTEN_MIN = 0.65;
 const MAX_FACTS = 50;
+/** Characters. Below this, "no facts" is believed the first time. */
+const WORTH_ASKING_AGAIN = 40;
 const MAX_LINK_NOTES = 30;
 const IGNORED_ROLES = new Set(["system", "developer", "tool", "function"]);
 
@@ -211,9 +213,16 @@ class Run {
   }
 
   /** Undefined if the model gave no usable answer, even after one repair. */
-  async #ask<T>(prompt: Prompt, content: string, schema: z.ZodType<T>): Promise<T | undefined> {
+  async #ask<T>(
+    prompt: Prompt,
+    content: string,
+    schema: z.ZodType<T>,
+    repeat = 0,
+  ): Promise<T | undefined> {
     const request: ChatRequest = {
       temperature: 0,
+      // Another number gets a new answer instead of the saved one.
+      repeat,
       thinking: false,
       maxTokens: 4000,
       messages: [
@@ -248,11 +257,13 @@ class Run {
       );
     }
     if (people.length === 0) return;
-    const found = await this.#ask(
-      PROMPTS.facts,
-      lines.join("\n"),
-      factsSchema(people, end - start),
-    );
+    const schema = factsSchema(people, end - start);
+    let found = await this.#ask(PROMPTS.facts, lines.join("\n"), schema);
+    // Small models sometimes answer "no facts" for a whole conversation, and get it right the next time.
+    const chars = people.reduce((sum, n) => sum + (all[start + n - 1]?.text.length ?? 0), 0);
+    if (chars >= WORTH_ASKING_AGAIN && found?.messages.every(({ facts }) => facts.length === 0)) {
+      found = (await this.#ask(PROMPTS.facts, lines.join("\n"), schema, 1)) ?? found;
+    }
     if (!found) {
       this.#result.failedBatches++;
       return;
