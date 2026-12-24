@@ -40,7 +40,10 @@ transformers.js and `sharp`, to be removed before anything ships).
 
 ## Shipped dependencies
 
-None yet.
+| Piece             | Version | Source                   | Licence    |
+| ----------------- | ------- | ------------------------ | ---------- |
+| Zod               | 4.6.7   | npm `zod`                | MIT        |
+| OpenTelemetry API | 1.10.0  | npm `@opentelemetry/api` | Apache-2.0 |
 
 ## Datasets and algorithms
 
