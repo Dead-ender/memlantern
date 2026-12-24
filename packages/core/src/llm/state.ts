@@ -1,6 +1,7 @@
 import { appendFileSync, chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { wipeDeleted } from "../store/sqlite/wipe.ts";
 
 export type UsageRow = {
   at: string;
@@ -41,6 +42,11 @@ export class LlmState {
 
   store(key: string, answer: unknown): void {
     this.#db.prepare("insert or replace into cache values (?, ?)").run(key, JSON.stringify(answer));
+  }
+
+  clearCache(): void {
+    this.#db.exec("pragma secure_delete = on; delete from cache;");
+    wipeDeleted(this.#db);
   }
 
   /** Counts one request against the day. False, and nothing counted, when the limit is reached. */

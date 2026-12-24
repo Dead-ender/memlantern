@@ -1,9 +1,20 @@
 export * from "./config.ts";
+export * from "./embed/http.ts";
+export * from "./embed/local.ts";
+export type * from "./embed/types.ts";
+export * from "./engine.ts";
 export * from "./errors.ts";
 export * from "./llm/client.ts";
 export * from "./llm/json.ts";
+export * from "./rerank/cross-encoder.ts";
+export * from "./rerank/llm.ts";
+export type * from "./rerank/types.ts";
+export type * from "./retrieve/pipeline.ts";
+export * from "./retrieve/rrf.ts";
 export * from "./safety/credentials.ts";
 export * from "./safety/guard.ts";
+export * from "./store/sqlite/store.ts";
+export type * from "./store/types.ts";
 export * from "./telemetry.ts";
 export type * from "./types.ts";
 

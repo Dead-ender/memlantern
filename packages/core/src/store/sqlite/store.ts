@@ -1,0 +1,598 @@
+import { chmodSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import * as sqliteVec from "sqlite-vec";
+import {
+  EmbedderMismatchError,
+  FactNotFoundError,
+  FactReplacedError,
+  StoreError,
+} from "../../errors.ts";
+import { uuidv7 } from "../../ids.ts";
+import type { Fact, FactState, Message, Scope } from "../../types.ts";
+import { sameKey, searchTerms } from "../text.ts";
+import type {
+  BatchResult,
+  ExportOptions,
+  ForgetReason,
+  NewFact,
+  NewLink,
+  NewMessage,
+  Ranked,
+  SearchOptions,
+  Store,
+} from "../types.ts";
+import { wipeDeleted } from "./wipe.ts";
+
+type Row = Record<string, SQLInputValue>;
+
+/** States as stored next to the vectors, where only simple comparisons are possible. */
+const STATE = { current: 0n, replaced: 1n, forgotten: 2n } as const;
+
+const FACT = `f.id, f.owner, f.namespace, f.session, f.subject, f.body, f.kind, f.state, f.replaces,
+  f.origin, f.created_at, f.forgotten_at, f.forgotten_why`;
+/** Takes owner, namespace and session, in that order. */
+const IN_SCOPE = "f.owner = ? and f.namespace = ? and (f.session is null or f.session = ?)";
+
+const inScope = (scope: Scope): SQLInputValue[] => [
+  scope.owner,
+  scope.namespace,
+  scope.session ?? null,
+];
+const states = (opts?: SearchOptions) =>
+  opts?.includeReplaced ? "f.state in ('current', 'replaced')" : "f.state = 'current'";
+/** One vector partition per owner and namespace. JSON keeps ("a","b c") and ("a b","c") apart. */
+const partition = (scope: Scope) => JSON.stringify([scope.owner, scope.namespace]);
+
+function toFact(row: Row): Fact {
+  const text = (key: string) => (row[key] === null ? null : String(row[key]));
+  return {
+    id: String(row.id),
+    owner: String(row.owner),
+    namespace: String(row.namespace),
+    session: text("session"),
+    subject: String(row.subject),
+    body: String(row.body),
+    kind: row.kind as Fact["kind"],
+    state: row.state as FactState,
+    replaces: text("replaces"),
+    origin: row.origin as Fact["origin"],
+    createdAt: String(row.created_at),
+    forgottenAt: text("forgotten_at"),
+    forgottenWhy: text("forgotten_why"),
+  };
+}
+
+function toMessage(row: Row): Message {
+  return {
+    id: String(row.id),
+    session: row.session === null ? null : String(row.session),
+    role: String(row.role),
+    text: String(row.text),
+    at: String(row.at),
+  };
+}
+
+/** Facts in one local SQLite file, with sqlite-vec for vectors and FTS5 for words. */
+export class SqliteStore implements Store {
+  readonly #path: string;
+  readonly #now: () => number;
+  readonly #busyMs: number;
+  #open: DatabaseSync | undefined;
+  #dim = 0;
+
+  /** `busyMs`: how long to wait for another program that is writing. */
+  constructor(path: string, now: () => number = Date.now, busyMs = 5000) {
+    this.#path = path;
+    this.#now = now;
+    this.#busyMs = busyMs;
+  }
+
+  get #db(): DatabaseSync {
+    if (!this.#open) throw new StoreError("The store is not open");
+    return this.#open;
+  }
+
+  async open(meta: { embedModel: string; embedDim: number }): Promise<void> {
+    await this.close();
+    const inMemory = this.#path === ":memory:";
+    if (!inMemory) mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });
+    const db = new DatabaseSync(this.#path, { allowExtension: true, timeout: this.#busyMs });
+    try {
+      if (!inMemory) chmodSync(this.#path, 0o600);
+      sqliteVec.load(db);
+      db.enableLoadExtension(false);
+      // secure_delete overwrites deleted rows, which purge relies on.
+      db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma secure_delete = on;");
+      this.#open = db;
+      this.#dim = meta.embedDim;
+      this.#transaction(() => {
+        migrate(db);
+        this.#checkEmbedder(meta);
+      });
+    } catch (error) {
+      this.#open = undefined;
+      db.close();
+      throw error;
+    }
+  }
+
+  async close(): Promise<void> {
+    this.#open?.close();
+    this.#open = undefined;
+  }
+
+  #checkEmbedder({ embedModel, embedDim }: { embedModel: string; embedDim: number }): void {
+    const saved = this.#db.prepare("select value from meta where key = 'embedder'").get();
+    const wanted = JSON.stringify([embedModel, embedDim]);
+    if (!saved) {
+      this.#db.prepare("insert into meta values ('embedder', ?)").run(wanted);
+      this.#db.exec(`create virtual table vectors using vec0(
+        num integer primary key, scope text partition key, session text, state integer,
+        embedding float[${Math.trunc(embedDim)}] distance_metric=cosine)`);
+    } else if (saved.value !== wanted) {
+      const [model, dim] = JSON.parse(String(saved.value));
+      throw new EmbedderMismatchError(
+        `This database was made with the embedding model "${model}" (${dim} numbers per fact), but the current one is "${embedModel}" (${embedDim}). Switch back to the first model, or export the facts and re-embed them into a new database.`,
+      );
+    }
+  }
+
+  #transaction<T>(work: () => T): T {
+    this.#db.exec("begin immediate");
+    try {
+      const result = work();
+      this.#db.exec("commit");
+      return result;
+    } catch (error) {
+      if (this.#db.isTransaction) this.#db.exec("rollback");
+      throw error;
+    }
+  }
+
+  #all(sql: string, ...values: SQLInputValue[]): Row[] {
+    return this.#db.prepare(sql).all(...values) as Row[];
+  }
+
+  #get(sql: string, ...values: SQLInputValue[]): Row | undefined {
+    return this.#db.prepare(sql).get(...values) as Row | undefined;
+  }
+
+  #run(sql: string, ...values: SQLInputValue[]): number {
+    return Number(this.#db.prepare(sql).run(...values).changes);
+  }
+
+  #bytes(vector: Float32Array): Uint8Array {
+    if (vector.length !== this.#dim) {
+      throw new StoreError(`Expected a vector of ${this.#dim} numbers, got ${vector.length}`);
+    }
+    if (!vector.every(Number.isFinite) || !vector.some((x) => x !== 0)) {
+      throw new StoreError("The embedding model returned an unusable vector");
+    }
+    return new Uint8Array(vector.buffer, vector.byteOffset, vector.byteLength);
+  }
+
+  #insert(
+    scope: Scope,
+    session: string | null,
+    fact: NewFact,
+    replaces: string | null,
+    vector: Uint8Array,
+  ) {
+    const now = this.#now();
+    const id = uuidv7(now);
+    const row = this.#get(
+      `insert into facts (id, owner, namespace, session, subject, body, same_key, kind, replaces, origin, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) returning num`,
+      id,
+      scope.owner,
+      scope.namespace,
+      session,
+      fact.subject,
+      fact.body,
+      sameKey(fact.subject, fact.body),
+      fact.kind,
+      replaces,
+      fact.origin,
+      new Date(now).toISOString(),
+    );
+    const num = BigInt(Number(row?.num));
+    this.#run(
+      "insert into vectors (num, scope, session, state, embedding) values (?, ?, ?, ?, ?)",
+      num,
+      partition(scope),
+      session ?? "",
+      STATE.current,
+      vector,
+    );
+    for (const source of new Set(fact.sources)) {
+      this.#run(
+        `insert into fact_sources select ?, num from messages where id = ? and owner = ? and namespace = ?`,
+        num,
+        source,
+        scope.owner,
+        scope.namespace,
+      );
+    }
+    const saved = this.#get(`select ${FACT} from facts f where num = ?`, num);
+    return toFact(saved as Row);
+  }
+
+  async addFact(scope: Scope, fact: NewFact, vector: Float32Array): Promise<Fact> {
+    const bytes = this.#bytes(vector);
+    return this.#transaction(() => this.#insert(scope, scope.session ?? null, fact, null, bytes));
+  }
+
+  async addFactOnce(
+    scope: Scope,
+    fact: NewFact,
+    vector: Float32Array,
+  ): Promise<{ fact: Fact; duplicate: boolean }> {
+    const bytes = this.#bytes(vector);
+    return this.#transaction(() => {
+      const same = this.#same(scope, fact.subject, fact.body);
+      if (same) return { fact: same, duplicate: true };
+      return {
+        fact: this.#insert(scope, scope.session ?? null, fact, null, bytes),
+        duplicate: false,
+      };
+    });
+  }
+
+  async replaceFact(
+    scope: Scope,
+    oldId: string,
+    fact: NewFact,
+    vector: Float32Array,
+  ): Promise<Fact> {
+    const bytes = this.#bytes(vector);
+    return this.#transaction(() => {
+      const old = this.#get(
+        `select f.num, f.state, f.session from facts f where f.id = ? and ${IN_SCOPE}`,
+        oldId,
+        ...inScope(scope),
+      );
+      if (old?.state === "replaced") {
+        const latest = this.#latest(scope, oldId);
+        if (latest) {
+          throw new FactReplacedError(
+            `That fact was already corrected. Correct the current one instead: ${latest}`,
+          );
+        }
+      }
+      if (old?.state !== "current") {
+        throw new FactNotFoundError(
+          "There is no current fact with that id. Use recall to find it.",
+        );
+      }
+      this.#setState(Number(old.num), "replaced");
+      return this.#insert(scope, old.session as string | null, fact, oldId, bytes);
+    });
+  }
+
+  /** Follows corrections forward to the current fact, if there still is one. */
+  #latest(scope: Scope, id: string): string | undefined {
+    const row = this.#get(
+      `with recursive newer (id, state) as (
+         select id, state from facts where replaces = ?1 and owner = ?2 and namespace = ?3
+         union
+         select f.id, f.state from facts f join newer n on f.replaces = n.id
+         where f.owner = ?2 and f.namespace = ?3
+       ) select id from newer where state = 'current'`,
+      id,
+      scope.owner,
+      scope.namespace,
+    );
+    return row ? String(row.id) : undefined;
+  }
+
+  #setState(num: number, state: FactState): void {
+    this.#run("update facts set state = ? where num = ?", state, num);
+    this.#run("update vectors set state = ? where num = ?", STATE[state], BigInt(num));
+  }
+
+  async findSame(scope: Scope, subject: string, body: string): Promise<Fact | null> {
+    return this.#same(scope, subject, body);
+  }
+
+  #same(scope: Scope, subject: string, body: string): Fact | null {
+    const row = this.#get(
+      `select ${FACT} from facts f where f.same_key = ? and f.state = 'current' and ${IN_SCOPE} limit 1`,
+      sameKey(subject, body),
+      ...inScope(scope),
+    );
+    return row ? toFact(row) : null;
+  }
+
+  async forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean> {
+    return this.#transaction(() => {
+      const target = this.#get(
+        "select num, state from facts where id = ? and owner = ? and namespace = ?",
+        id,
+        scope.owner,
+        scope.namespace,
+      );
+      if (!target || target.state === "forgotten") return false;
+      const nums =
+        why === "wrong"
+          ? [Number(target.num)]
+          : this.#all(
+              `with recursive older (num, replaces) as (
+                 select num, replaces from facts where id = ?1 and owner = ?2 and namespace = ?3
+                 union
+                 select f.num, f.replaces from facts f join older o on f.id = o.replaces
+                 where f.owner = ?2 and f.namespace = ?3
+               ) select num from older`,
+              id,
+              scope.owner,
+              scope.namespace,
+            ).map((row) => Number(row.num));
+      const at = new Date(this.#now()).toISOString();
+      for (const num of nums) {
+        this.#setState(num, "forgotten");
+        this.#run(
+          `update facts set forgotten_at = coalesce(forgotten_at, ?), forgotten_why = coalesce(forgotten_why, ?)
+           where num = ?`,
+          at,
+          why,
+          num,
+        );
+        this.#run(
+          `update messages set hidden = 1 where owner = ? and namespace = ?
+           and num in (select message_num from fact_sources where fact_num = ?)`,
+          scope.owner,
+          scope.namespace,
+          num,
+        );
+      }
+      return true;
+    });
+  }
+
+  async purge(scope: Scope): Promise<number> {
+    const { owner, namespace } = scope;
+    const purged = this.#transaction(() => {
+      const nums = this.#all(
+        "select num from facts where owner = ? and namespace = ? and state = 'forgotten'",
+        owner,
+        namespace,
+      ).map((row) => BigInt(Number(row.num)));
+      this.#run(
+        "delete from messages where owner = ? and namespace = ? and hidden = 1",
+        owner,
+        namespace,
+      );
+      for (const num of nums) {
+        // Deleting a vector only marks its slot as free, so overwrite it first.
+        this.#run(
+          "update vectors set embedding = ? where num = ?",
+          new Uint8Array(this.#dim * 4),
+          num,
+        );
+        this.#run("delete from vectors where num = ?", num);
+        this.#run("delete from facts where num = ?", num);
+      }
+      return nums.length;
+    });
+    // Even with nothing to delete: an earlier purge may have been interrupted before this step.
+    wipeDeleted(this.#db);
+    return purged;
+  }
+
+  async nearest(
+    scope: Scope,
+    vector: Float32Array,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]> {
+    const bytes = this.#bytes(vector);
+    // vec0 has no "or", so shared facts and session facts are two searches.
+    const sessions = scope.session === undefined ? [""] : ["", scope.session];
+    const rows = sessions.flatMap((session) =>
+      this.#all(
+        `select num, distance from vectors where embedding match ? and k = ? and scope = ? and session = ?
+         and state <= ?`,
+        bytes,
+        BigInt(n),
+        partition(scope),
+        session,
+        opts?.includeReplaced ? STATE.replaced : STATE.current,
+      ),
+    );
+    return rows
+      .sort((a, b) => Number(a.distance) - Number(b.distance) || Number(a.num) - Number(b.num))
+      .slice(0, n)
+      .map((row) => ({
+        id: String(this.#get("select id from facts where num = ?", Number(row.num))?.id),
+        score: 1 - Number(row.distance),
+      }));
+  }
+
+  async keyword(scope: Scope, query: string, n: number, opts?: SearchOptions): Promise<Ranked[]> {
+    const match = ftsQuery(query);
+    if (!match) return [];
+    return this.#all(
+      `select f.id, bm25(facts_fts) as rank from facts_fts join facts f on f.num = facts_fts.rowid
+       where facts_fts match ? and ${IN_SCOPE} and ${states(opts)} order by rank, f.num limit ?`,
+      match,
+      ...inScope(scope),
+      n,
+    ).map((row) => ({ id: String(row.id), score: -Number(row.rank) }));
+  }
+
+  async linked(scope: Scope, ids: string[], n: number, opts?: SearchOptions): Promise<Ranked[]> {
+    const rows = this.#all(
+      `select f.id, min(s.key) as seed from json_each(?) s
+       join links l on l.from_fact = s.value or l.to_fact = s.value
+       join facts f on f.id = iif(l.from_fact = s.value, l.to_fact, l.from_fact)
+       where ${IN_SCOPE} and ${states(opts)} group by f.id order by seed, f.num limit ?`,
+      JSON.stringify(ids),
+      ...inScope(scope),
+      n,
+    );
+    return rows.map((row) => ({ id: String(row.id), score: 1 / (1 + Number(row.seed)) }));
+  }
+
+  async facts(scope: Scope, ids: string[], opts?: { includeAll?: boolean }): Promise<Fact[]> {
+    return this.#all(
+      `select ${FACT} from json_each(?) s join facts f on f.id = s.value
+       where ${IN_SCOPE} ${opts?.includeAll ? "" : "and f.state = 'current'"} order by s.key`,
+      JSON.stringify([...new Set(ids)]),
+      ...inScope(scope),
+    ).map(toFact);
+  }
+
+  async addLinks(scope: Scope, links: NewLink[]): Promise<number> {
+    return this.#transaction(() => {
+      let added = 0;
+      for (const { from, to, label } of links) {
+        const now = this.#now();
+        const visible = this.#all(
+          `select f.id from facts f where f.id in (?, ?) and f.state = 'current' and ${IN_SCOPE}`,
+          from,
+          to,
+          ...inScope(scope),
+        );
+        if (visible.length !== 2) continue;
+        added += this.#run(
+          `insert or ignore into links (id, owner, namespace, from_fact, to_fact, label, created_at)
+           values (?, ?, ?, ?, ?, ?, ?)`,
+          uuidv7(now),
+          scope.owner,
+          scope.namespace,
+          from,
+          to,
+          label,
+          new Date(now).toISOString(),
+        );
+      }
+      return added;
+    });
+  }
+
+  async links(scope: Scope, opts?: ExportOptions): Promise<NewLink[]> {
+    const shown = (f: string) =>
+      opts?.audit
+        ? ""
+        : `and ${f}.state <> 'forgotten' and (${f}.session is null or ${f}.session = ?3)`;
+    const values = [scope.owner, scope.namespace, ...(opts?.audit ? [] : [scope.session ?? null])];
+    return this.#all(
+      `select l.from_fact, l.to_fact, l.label from links l
+       join facts a on a.id = l.from_fact join facts b on b.id = l.to_fact
+       where l.owner = ?1 and l.namespace = ?2 ${shown("a")} ${shown("b")} order by l.id`,
+      ...values,
+    ).map((row) => ({
+      from: String(row.from_fact),
+      to: String(row.to_fact),
+      label: String(row.label),
+    }));
+  }
+
+  async addMessages(scope: Scope, messages: NewMessage[], batchKey: string): Promise<Message[]> {
+    return this.#transaction(() => {
+      const now = this.#now();
+      messages.forEach((message, position) => {
+        this.#run(
+          `insert or ignore into messages (id, owner, namespace, session, role, text, at, batch_key, position)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          uuidv7(now),
+          scope.owner,
+          scope.namespace,
+          scope.session ?? null,
+          message.role,
+          message.text,
+          message.at ?? new Date(now).toISOString(),
+          batchKey,
+          position,
+        );
+      });
+      return this.#all(
+        `select id, session, role, text, at from messages
+         where owner = ? and namespace = ? and batch_key = ? order by position`,
+        scope.owner,
+        scope.namespace,
+        batchKey,
+      ).map(toMessage);
+    });
+  }
+
+  async searchMessages(scope: Scope, query: string, n: number): Promise<Message[]> {
+    const match = ftsQuery(query);
+    if (!match) return [];
+    return this.#all(
+      `select f.id, f.session, f.role, f.text, f.at from messages_fts
+       join messages f on f.num = messages_fts.rowid
+       where messages_fts match ? and ${IN_SCOPE} and f.hidden = 0
+       order by bm25(messages_fts), f.num limit ?`,
+      match,
+      ...inScope(scope),
+      n,
+    ).map(toMessage);
+  }
+
+  async batch(scope: Scope, key: string): Promise<BatchResult | null> {
+    const row = this.#get(
+      "select added, replaced, links from batches where owner = ? and namespace = ? and batch_key = ?",
+      scope.owner,
+      scope.namespace,
+      key,
+    );
+    return row
+      ? { added: Number(row.added), replaced: Number(row.replaced), links: Number(row.links) }
+      : null;
+  }
+
+  async saveBatch(scope: Scope, key: string, result: BatchResult): Promise<void> {
+    this.#run(
+      `insert or replace into batches (owner, namespace, batch_key, added, replaced, links, created_at)
+       values (?, ?, ?, ?, ?, ?, ?)`,
+      scope.owner,
+      scope.namespace,
+      key,
+      result.added,
+      result.replaced,
+      result.links,
+      new Date(this.#now()).toISOString(),
+    );
+  }
+
+  async exportAll(scope: Scope, opts?: ExportOptions): Promise<Fact[]> {
+    const rows = opts?.audit
+      ? this.#all(
+          `select ${FACT} from facts f where f.owner = ? and f.namespace = ? order by f.num`,
+          scope.owner,
+          scope.namespace,
+        )
+      : this.#all(
+          `select ${FACT} from facts f where ${IN_SCOPE} and f.state <> 'forgotten' order by f.num`,
+          ...inScope(scope),
+        );
+    return rows.map(toFact);
+  }
+}
+
+/** Each word becomes a quoted phrase, so nothing the user types can act as an operator. */
+function ftsQuery(query: string): string {
+  return searchTerms(query)
+    .map((word) => `"${word}"`)
+    .join(" OR ");
+}
+
+/** Runs the numbered .sql files that this database has not had yet. */
+function migrate(db: DatabaseSync): void {
+  const folder = new URL("./migrations/", import.meta.url);
+  const files = readdirSync(folder)
+    .filter((name) => name.endsWith(".sql"))
+    .sort();
+  const version = Number(db.prepare("pragma user_version").get()?.user_version);
+  if (version > files.length) {
+    throw new StoreError(
+      "This database was made by a newer version of recallkit. Update recallkit to open it.",
+    );
+  }
+  for (const [index, name] of files.entries()) {
+    if (index < version) continue;
+    db.exec(readFileSync(new URL(name, folder), "utf8"));
+    db.exec(`pragma user_version = ${index + 1}`);
+  }
+}

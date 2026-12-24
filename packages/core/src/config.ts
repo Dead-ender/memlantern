@@ -38,7 +38,10 @@ const Env = z.object({
   RECALLKIT_OWNER: z.string().default("local"),
   RECALLKIT_NAMESPACE: z.string().default("default"),
   RECALLKIT_EMBED: z.enum(["local", "ollama", "openai"]).default("local"),
-  RECALLKIT_EMBED_MODEL: z.string().default("Xenova/bge-small-en-v1.5"),
+  RECALLKIT_EMBED_MODEL: z.string().optional(),
+  RECALLKIT_EMBED_URL: z.url({ protocol: /^https?$/ }).optional(),
+  RECALLKIT_EMBED_API_KEY: z.string().optional(),
+  RECALLKIT_MODELS_DIR: z.string().optional(),
   RECALLKIT_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("none"),
   RECALLKIT_RETRIEVERS: z
     .string()
@@ -64,6 +67,11 @@ export type Config = {
   namespace: string;
   embed: "local" | "ollama" | "openai";
   embedModel: string;
+  /** Server for `ollama` and `openai` embeddings. */
+  embedUrl: string;
+  embedApiKey: string | undefined;
+  /** Where downloaded local models are kept. */
+  modelsDir: string;
   rerank: "none" | "cross-encoder" | "llm";
   retrievers: z.infer<typeof retriever>[];
   /** Null when no model is set: everything except `ingest` still works. */
@@ -114,11 +122,38 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     owner: e.RECALLKIT_OWNER,
     namespace: e.RECALLKIT_NAMESPACE,
     embed: e.RECALLKIT_EMBED,
-    embedModel: e.RECALLKIT_EMBED_MODEL,
+    ...embedConfig(e),
+    modelsDir: expand(e.RECALLKIT_MODELS_DIR ?? join(home, ".recallkit", "models")),
     rerank: e.RECALLKIT_RERANK,
     retrievers: [...new Set(e.RECALLKIT_RETRIEVERS)],
     llm: e.LLM_MODELS.length === 0 ? null : llmConfig(e, expand, home),
   };
+}
+
+function embedConfig(e: z.infer<typeof Env>) {
+  const defaults = {
+    local: ["Xenova/bge-small-en-v1.5", ""],
+    ollama: ["nomic-embed-text", "http://localhost:11434"],
+    openai: [undefined, undefined],
+  }[e.RECALLKIT_EMBED];
+  const embedModel = e.RECALLKIT_EMBED_MODEL ?? defaults[0];
+  const embedUrl = (e.RECALLKIT_EMBED_URL ?? defaults[1])?.replace(/\/+$/, "");
+  if (embedModel === undefined || embedUrl === undefined) {
+    throw new ConfigError(
+      "RECALLKIT_EMBED=openai also needs RECALLKIT_EMBED_URL and RECALLKIT_EMBED_MODEL",
+    );
+  }
+  const { username, password } = new URL(embedUrl || "http://none");
+  if (username || password) {
+    throw new ConfigError(
+      "RECALLKIT_EMBED_URL must not contain a user name or password; use RECALLKIT_EMBED_API_KEY",
+    );
+  }
+  const embedApiKey = e.RECALLKIT_EMBED_API_KEY;
+  if (embedApiKey && embedUrl.startsWith("http:") && !isLocalUrl(embedUrl)) {
+    throw new ConfigError("RECALLKIT_EMBED_URL must use https when an API key is set");
+  }
+  return { embedModel, embedUrl, embedApiKey };
 }
 
 function llmConfig(e: z.infer<typeof Env>, expand: (p: string) => string, home: string): LlmConfig {

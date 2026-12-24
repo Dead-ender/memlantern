@@ -7,6 +7,7 @@ import type { LlmConfig } from "../../src/config.ts";
 import { LlmBudgetError, LlmCostError, LlmError, LlmJsonError } from "../../src/errors.ts";
 import { type ChatRequest, LlmClient } from "../../src/llm/client.ts";
 import { completeJson } from "../../src/llm/json.ts";
+import { llmReranker } from "../../src/rerank/llm.ts";
 
 let dir: string;
 let now: number;
@@ -330,5 +331,39 @@ describe("completeJson", () => {
     replies = [ok("sorry"), ok("still sorry")];
     await expect(completeJson(make(), ask("1"), Shape)).rejects.toThrow(LlmJsonError);
     expect(sent).toHaveLength(2);
+  });
+});
+
+test("clearing the cache removes saved answers from the file, but keeps the budget", async () => {
+  const client = make({ maxRequestsPerDay: 2 });
+  const ask: ChatRequest = { messages: [{ role: "user", content: "hi" }] };
+  replies.push(ok("lives in Quixotropolis"), ok("second"));
+  await client.chat(ask);
+  client.clearCache();
+  const raw = ["llm.db", "llm.db-wal"]
+    .map((name) => readFileSync(join(dir, name), "latin1"))
+    .join("");
+  expect(raw).not.toContain("Quixotropolis");
+  expect((await client.chat(ask)).content).toBe("second");
+  await expect(client.chat({ ...ask, repeat: 1 })).rejects.toThrow(LlmBudgetError);
+});
+
+describe("llmReranker", () => {
+  test("returns scores in the order of the notes", async () => {
+    replies.push(ok('{"scores":[{"note":2,"score":9},{"note":1,"score":1}]}'));
+    expect(await llmReranker(make()).score("q", ["a", "b"])).toEqual([1, 9]);
+  });
+  test("asks again when a score is missing, doubled or out of range, then fails", async () => {
+    const bad = [
+      '{"scores":[{"note":1,"score":1}]}',
+      '{"scores":[{"note":1,"score":1},{"note":1,"score":2}]}',
+    ];
+    replies.push(...bad.map((text) => ok(text)));
+    await expect(llmReranker(make()).score("q", ["a", "b"])).rejects.toThrow(LlmJsonError);
+    expect(sent).toHaveLength(2);
+  });
+  test("no notes, no call", async () => {
+    expect(await llmReranker(make()).score("q", [])).toEqual([]);
+    expect(sent).toHaveLength(0);
   });
 });

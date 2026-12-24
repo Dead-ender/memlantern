@@ -5,6 +5,15 @@ export type FactKind = "attribute" | "event" | "relationship" | "preference" | "
 export type FactState = "current" | "replaced" | "forgotten";
 export type FactOrigin = "stated" | "extracted";
 
+/** A message from an ingested conversation. */
+export type Message = {
+  id: string;
+  session: string | null;
+  role: string;
+  text: string;
+  at: string;
+};
+
 export type Fact = {
   id: string;
   owner: string;
@@ -16,7 +25,6 @@ export type Fact = {
   state: FactState;
   replaces: string | null;
   origin: FactOrigin;
-  sourceRef: string | null;
   createdAt: string;
   forgottenAt: string | null;
   forgottenWhy: string | null;

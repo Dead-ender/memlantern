@@ -1,0 +1,148 @@
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { SqliteStore } from "../../src/store/sqlite/store.ts";
+import { fakeEmbedder } from "../fakes.ts";
+import { META, storeContract } from "./contract.ts";
+
+// Record every statement the contract suite runs, to prove none forgets the scope.
+const seen = new Set<string>();
+const original = DatabaseSync.prototype.prepare;
+DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string, ...rest: []) {
+  seen.add(sql);
+  return original.call(this, sql, ...rest);
+} as typeof original;
+afterAll(() => {
+  DatabaseSync.prototype.prepare = original;
+});
+
+let dir = mkdtempSync(join(tmpdir(), "store-"));
+storeContract(
+  "sqlite",
+  () => new SqliteStore(join(dir, "nested", "memory.db")),
+  () => {
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "store-"));
+  },
+);
+
+test("every statement on user data filters by owner and namespace, or by a row already checked", () => {
+  const data = [...seen].filter((sql) =>
+    /\b(facts|links|messages|batches|fact_sources|vectors)\b/.test(sql),
+  );
+  expect(data.length).toBeGreaterThan(15);
+  const unsafe = data.filter((sql) => {
+    const scoped = /\bowner\b/.test(sql) && /\bnamespace\b/.test(sql);
+    const partitioned = /\bscope\b/.test(sql);
+    const byRow =
+      /\bwhere (?:num|fact_num) = \?/.test(sql) || /^\s*insert into fact_sources/.test(sql);
+    return !scoped && !partitioned && !byRow;
+  });
+  expect(unsafe).toEqual([]);
+});
+
+const mina = { owner: "mina", namespace: "home" };
+const embedder = fakeEmbedder();
+let file: string;
+let store: SqliteStore;
+beforeEach(async () => {
+  file = join(dir, "own.db");
+  store = new SqliteStore(file);
+  await store.open(META);
+});
+afterEach(async () => {
+  await store.close();
+  rmSync(file, { force: true });
+});
+const add = async (body: string, sources: string[] = []) => {
+  const [v] = await embedder.embed([body], "document");
+  return store.addFact(
+    mina,
+    { subject: "note", body, kind: "attribute", origin: "stated", sources },
+    v as Float32Array,
+  );
+};
+
+test("purged text is gone from the raw files", async () => {
+  const word = "Quixotropolis";
+  const [m] = await store.addMessages(mina, [{ role: "user", text: `I live in ${word}` }], "b");
+  const a = await add(`lives in ${word}`, [m?.id ?? ""]);
+  for (let i = 0; i < 50; i++) await add(`filler number ${i}`);
+  await store.forgetFact(mina, a.id, "asked");
+  await store.purge(mina);
+  await store.close();
+  const raw = readdirSync(dir)
+    .filter((name) => name.startsWith("own.db"))
+    .map((name) => readFileSync(join(dir, name)).toString("latin1").toLowerCase())
+    .join("");
+  expect(raw).toContain("filler number 7");
+  expect(raw).not.toContain(word.toLowerCase());
+  // The word index stores stems and shares prefixes, so look for the middle of the word.
+  expect(raw).not.toContain("xotropoli");
+  store = new SqliteStore(file);
+  await store.open(META);
+});
+
+test("a correction that fails after its first step is undone completely", async () => {
+  const old = await add("lives in Jaipur");
+  const side = new DatabaseSync(file);
+  side.exec(`create trigger boom before insert on facts when new.body = 'boom'
+    begin select raise(abort, 'boom'); end`);
+  side.close();
+  const [v] = await embedder.embed(["boom"], "document");
+  const next = { subject: "note", body: "boom", kind: "attribute", origin: "stated" } as const;
+  await expect(store.replaceFact(mina, old.id, next, v as Float32Array)).rejects.toThrow("boom");
+  expect((await store.facts(mina, [old.id])).map((f) => f.state)).toEqual(["current"]);
+  expect((await store.nearest(mina, v as Float32Array, 5)).map((r) => r.id)).toEqual([old.id]);
+});
+
+test("only this user can read the database", () => {
+  expect(statSync(file).mode & 0o077).toBe(0);
+});
+
+test("a database from a newer version is refused", async () => {
+  await store.close();
+  const db = new DatabaseSync(file);
+  db.exec("pragma user_version = 999");
+  db.close();
+  store = new SqliteStore(file);
+  await expect(store.open(META)).rejects.toThrow(/newer version/);
+  const back = new DatabaseSync(file);
+  back.exec("pragma user_version = 1");
+  back.close();
+});
+
+test("two connections can write at the same time, and only one correction wins", async () => {
+  const other = new SqliteStore(file);
+  await other.open(META);
+  const old = await add("lives in Jaipur");
+  const [v] = await embedder.embed(["x"], "document");
+  const next = { subject: "note", body: "x", kind: "attribute", origin: "stated" } as const;
+  const results = await Promise.allSettled(
+    [store, other].map((s) => s.replaceFact(mina, old.id, next, v as Float32Array)),
+  );
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  await other.close();
+});
+
+test("a purge blocked by another program says so, and running it again finishes the job", async () => {
+  await store.close();
+  store = new SqliteStore(file, Date.now, 50);
+  await store.open(META);
+  const a = await add("lives in Quixotropolis");
+  await store.forgetFact(mina, a.id, "asked");
+  const reader = new DatabaseSync(file);
+  reader.exec("begin");
+  reader.prepare("select count(*) from facts").get();
+  await expect(store.purge(mina)).rejects.toThrow(/again/);
+  reader.exec("commit");
+  reader.close();
+  await store.purge(mina);
+  const raw = readdirSync(dir)
+    .filter((name) => name.startsWith("own.db"))
+    .map((name) => readFileSync(join(dir, name)).toString("latin1"))
+    .join("");
+  expect(raw).not.toContain("Quixotropolis");
+});
