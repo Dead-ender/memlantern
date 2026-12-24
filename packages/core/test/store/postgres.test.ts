@@ -178,6 +178,21 @@ describe("postgres", () => {
     expect(await size()).toBe(small);
   });
 
+  test("searching does not slow down with the square of the number of facts", async () => {
+    const v = await vec("x");
+    const fill = async (scope: { owner: string; namespace: string }, n: number) => {
+      for (let i = 0; i < n; i++)
+        await store.addFact(scope, note(`likes thing ${i} in place ${i % 7}`), v);
+      const started = performance.now();
+      for (let i = 0; i < 5; i++) await store.keyword(scope, "which thing in place 3", 50);
+      return performance.now() - started;
+    };
+    const small = await fill({ owner: "a", namespace: "small" }, 100);
+    const large = await fill({ owner: "a", namespace: "large" }, 1500);
+    // 15 times the facts may take 15 times as long, but not 225 times.
+    expect(large).toBeLessThan(Math.max(small, 2) * 60);
+  }, 20_000);
+
   test("a database from a newer version, or without a memory, is refused and not changed", async () => {
     await lite.exec("update recallkit.meta set value = '999' where key = 'version'");
     await expect(new PostgresStore(connect).open(META)).rejects.toThrow(/newer version/);

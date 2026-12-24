@@ -269,7 +269,7 @@ export class SqliteStore implements Store {
   async saidAt(scope: Scope, ids: string[]): Promise<Record<string, string>> {
     const rows = this.#all(
       `select f.id, coalesce(max(m.at), f.created_at) as said from json_each(?) s
-       join facts f on f.id = s.value
+       cross join facts f on f.id = s.value
        left join fact_sources fs on fs.fact_num = f.num
        left join messages m on m.num = fs.message_num
        where ${IN_SCOPE} group by f.id`,
@@ -579,7 +579,7 @@ export class SqliteStore implements Store {
 
   async facts(scope: Scope, ids: string[], opts?: { includeAll?: boolean }): Promise<Fact[]> {
     return this.#all(
-      `select ${FACT} from json_each(?) s join facts f on f.id = s.value
+      `select ${FACT} from json_each(?) s cross join facts f on f.id = s.value
        where ${IN_SCOPE} ${opts?.includeAll ? "" : "and f.state = 'current'"} order by s.key`,
       JSON.stringify([...new Set(ids)]),
       ...inScope(scope),
@@ -684,12 +684,13 @@ export class SqliteStore implements Store {
   async heard(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Record<string, Message>> {
     const { owner, namespace, session } = scope;
     const rows = this.#all(
+      // "cross join" keeps this order. SQLite would otherwise start with all messages, which took a second.
       // Only the newest message counts, even if its words cannot be shown. An older one may say what was true
       // before: a conversation that is added late is linked to the fact that is true now.
       `select f.id as fact, m.id, m.session, m.role, m.text, m.at from json_each(?) s
-       join facts f on f.id = s.value
-       join fact_sources fs on fs.fact_num = f.num
-       join messages m on m.num = fs.message_num
+       cross join facts f on f.id = s.value
+       cross join fact_sources fs on fs.fact_num = f.num
+       cross join messages m on m.num = fs.message_num
        where ${IN_SCOPE} and m.owner = ? and m.namespace = ? and (m.session is null or m.session = ?)
          and m.hidden = 0
          and not exists (
