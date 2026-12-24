@@ -334,7 +334,7 @@ describe("forgotten facts stay gone", () => {
     const [stored] = (await engine.export()).facts;
     await engine.forget({ id: stored?.id ?? "" });
     sent = [];
-    replies.facts.push({ facts: [] });
+    replies.facts.push({ facts: [] }, { facts: [] });
     facts(fact("user", "likes plums", 1));
     await engine.ingest({ messages });
     expect(JSON.stringify(sent)).not.toContain("Jaipur");
@@ -397,6 +397,28 @@ describe("safety", () => {
   });
 });
 
+describe("an empty answer", () => {
+  const long = "I live in Pune with my two cats and work at the harbour.";
+  test("is asked for once more if there was something to read", async () => {
+    replies.facts.push({ facts: [] });
+    facts(fact("user", "lives in Pune", 1));
+    expect(await engine.ingest({ messages: say(long) })).toMatchObject({ added: 1, llmCalls: 2 });
+  });
+  test("is accepted the second time, and at once for small talk", async () => {
+    expect(await engine.ingest({ messages: say(long) })).toMatchObject({ added: 0, llmCalls: 2 });
+    expect(await engine.ingest({ messages: say("thanks, bye!") })).toMatchObject({ llmCalls: 1 });
+    const advice = [{ role: "assistant", text: long }, ...say("ok")];
+    expect(await engine.ingest({ messages: advice })).toMatchObject({ llmCalls: 1 });
+  });
+  test("a second answer that cannot be read does not lose the first", async () => {
+    replies.facts.push({ facts: [] }, "?", "?");
+    expect(await engine.ingest({ messages: say(long) })).toMatchObject({
+      added: 0,
+      failedBatches: 0,
+    });
+  });
+});
+
 describe("batches", () => {
   test("the same conversation is processed once, also when sent twice at the same time", async () => {
     facts(fact("user", "lives in Pune", 1));
@@ -422,14 +444,15 @@ describe("batches", () => {
     await engine.ingest({
       messages: say(...Array.from({ length: 30 }, (_, i) => `message number ${i + 1}.`)),
     });
-    expect(count("facts")).toBe(3);
-    expect(sent[1]?.text).toContain("message number 12.");
-    expect(sent[1]?.text).not.toContain("message number 9.");
+    // Every part is asked for twice here, because the answers are empty.
+    expect(count("facts")).toBe(6);
+    expect(sent[2]?.text).toContain("message number 12.");
+    expect(sent[2]?.text).not.toContain("message number 9.");
     await engine.ingest({ messages: say("a".repeat(9000), "b".repeat(9000)) });
-    expect(count("facts")).toBe(5);
+    expect(count("facts")).toBe(10);
   });
   test("source numbers point at the right message in later parts", async () => {
-    replies.facts.push({ facts: [] });
+    replies.facts.push({ facts: [] }, { facts: [] });
     facts(fact("user", "likes plums", 2));
     await engine.ingest({
       messages: say(...Array.from({ length: 13 }, (_, i) => `filler ${i}`), "plums please"),
