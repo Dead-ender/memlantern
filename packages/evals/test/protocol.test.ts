@@ -150,6 +150,8 @@ test("a search result counts only for statements that are required", async () =>
     clean: true,
   });
   expect(await judgeSearch(model, c, [])).toMatchObject({ hits: [], clean: true });
+  const wrong = yes({ results: [{ number: 1, proves: ["E1"] }], contradiction: true });
+  expect(await judgeSearch(wrong.model, c, ["a"])).toMatchObject({ hits: [["E1"]], clean: false });
 });
 
 describe("judgment files", () => {
