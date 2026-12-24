@@ -56,6 +56,19 @@ export interface Store {
   heard(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Record<string, Message>>;
   /** False if there was nothing to forget. Works for any session in the namespace. */
   forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean>;
+  /** A fact in any state and session of the namespace. */
+  findFact(scope: Scope, id: string): Promise<Fact | null>;
+  /**
+   * Forgets a current fact, and stores the part of it that stays, in one step. The part has no
+   * connection to the old fact or its messages. Null if there is no such current fact.
+   */
+  forgetPart(
+    scope: Scope,
+    id: string,
+    why: ForgetReason,
+    keep: string,
+    vector: Float32Array,
+  ): Promise<Fact | null>;
   /**
    * Really deletes forgotten facts of the namespace and their source messages. Returns how many facts.
    * Throws if traces may remain on disk; calling it again finishes the job.

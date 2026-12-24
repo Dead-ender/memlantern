@@ -109,6 +109,13 @@ describe("tools", () => {
       /no longer true/,
     );
   });
+  test("forget a part", async () => {
+    const fact = await remember("user", "works for Pelican, office on the 7th floor");
+    const result = await call("forget", { id: fact.id, keep: "has an office on the 7th floor" });
+    expect(text(result)).toMatch(/^Forgotten\. Kept: user: has an office on the 7th floor \[id /);
+    expect(data(result)).toMatchObject({ forgotten: true, kept: { subject: "user" } });
+    expect(text(await call("recall", { query: "Pelican office" }))).not.toContain("Pelican");
+  });
   test("forget", async () => {
     const fact = await remember("user", "lives in Pune");
     expect(data(await call("forget", { id: fact.id, why: "asked" }))).toEqual({ forgotten: true });

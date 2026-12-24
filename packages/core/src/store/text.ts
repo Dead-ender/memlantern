@@ -20,6 +20,13 @@ export function searchTerms(query: string): string[] {
   return (telling.length > 0 ? telling : unique).slice(0, MAX_TERMS);
 }
 
+/** Whether every word of `part` is also in `text`. */
+export function containsWords(text: string, part: string): boolean {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const all = new Set(words(text));
+  return words(part).every((word) => all.has(word));
+}
+
 /** Used to notice that the same fact is stored twice. */
 export function sameKey(subject: string, body: string): string {
   const clean = (text: string) => text.normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();

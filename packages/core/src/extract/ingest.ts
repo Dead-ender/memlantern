@@ -12,6 +12,7 @@ import type { ChatMessage, ChatRequest, LlmClient } from "../llm/client.ts";
 import { completeJson } from "../llm/json.ts";
 import { factText } from "../retrieve/pipeline.ts";
 import { assertNoCredentials, assertSafeFact, credentialMessages } from "../safety/guard.ts";
+import { containsWords } from "../store/text.ts";
 import type { NewMessage, Store } from "../store/types.ts";
 import type { Fact, Message, Scope } from "../types.ts";
 import { PROMPT_VERSIONS, PROMPTS, type Prompt } from "./prompts.ts";
@@ -524,13 +525,6 @@ function calendar(day: string): string {
 
 const weekday = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-
-/** Whether every word of `part` is also in `text`. */
-function containsWords(text: string, part: string): boolean {
-  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
-  const all = new Set(words(text));
-  return words(part).every((word) => all.has(word));
-}
 
 /** Models like to call every speaker "user". In a conversation between people with names that mixes them up. */
 const speaker = (subject: string, role: string) =>
