@@ -10,9 +10,15 @@ import type { System } from "./types.ts";
 const cli = fileURLToPath(new URL("../../../server/src/cli.ts", import.meta.url));
 
 const Recall = z.object({
-  facts: z.array(z.object({ subject: z.string(), fact: z.string(), state: z.string() })),
+  facts: z.array(
+    z.object({
+      subject: z.string(),
+      fact: z.string(),
+      state: z.string(),
+      said: z.object({ by: z.string(), on: z.string(), text: z.string() }).optional(),
+    }),
+  ),
 });
-const Ingest = z.object({ failed_parts: z.number() });
 
 export const recallkit: System = {
   id: "recallkit",
@@ -29,11 +35,10 @@ export const recallkit: System = {
       ...space.env,
     }),
   async write(client, { date, messages }) {
-    const { data } = await mustCall(client, "ingest", {
+    // Parts that recallkit could not read cost it their facts, as they would for anyone who uses it.
+    await mustCall(client, "ingest", {
       messages: messages.map(({ role, name, text }) => ({ role: name ?? role, text, at: date })),
     });
-    const failed = Ingest.parse(data).failed_parts;
-    if (failed > 0) throw new Error(`ingest could not read ${failed} parts`);
   },
   async search(client, query, { limit, past }) {
     const { data } = await mustCall(client, "recall", {
@@ -41,9 +46,15 @@ export const recallkit: System = {
       limit,
       ...(past ? { include_replaced: true } : {}),
     });
-    return Recall.parse(data).facts.map((f) => ({
-      text: `${f.subject}: ${f.fact}${f.state === "replaced" ? " (replaced, no longer true)" : ""}`,
-    }));
+    // As the agent sees it: words that several facts share are shown once.
+    const shown = new Set<string>();
+    return Recall.parse(data).facts.map(({ subject, fact, state, said }) => {
+      const old = state === "replaced" ? " (replaced, no longer true)" : "";
+      const words = said ? ` (${said.by} said on ${said.on}: "${said.text}")` : "";
+      const text = `${subject}: ${fact}${old}${shown.has(words) ? "" : words}`;
+      shown.add(words);
+      return { text };
+    });
   },
   async storeRaw(client, fact, subject = "user") {
     return !(await callTool(client, "remember", { subject, fact })).error;

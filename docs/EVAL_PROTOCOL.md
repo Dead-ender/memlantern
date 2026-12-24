@@ -44,8 +44,11 @@ turns the question into one to three search words, and an entity with all its no
 replaced facts, as its instructions tell agents to do; the others have no such option. A result is _stale_ if it
 gives the old value without the new one. Unsupported facts are counted by the model as judge, so that number is an estimate.
 
+Results are judged as the agent gets them. recallkit adds the original sentence to a fact that came from a
+conversation, so that sentence counts too.
+
 **B, LoCoMo.** 5 of the 10 public conversations, with 5 questions of each of the categories 1 to 4 and 4 adversarial ones per
-conversation, chosen by a fixed rule. The first 10 results go to the model, without the day they were stored, and it answers, and the model
+conversation, chosen by a fixed rule. `dev` uses the first 4 sessions of a sixth conversation, with up to 8 questions of each category. The first 10 results go to the model, without the day they were stored, and it answers, and the model
 judges the answer. `full-context` puts the whole conversation into the prompt. The official server is left out:
 learning such long conversations with an agent takes too many requests. The numbers cannot be compared with published LoCoMo
 scores.

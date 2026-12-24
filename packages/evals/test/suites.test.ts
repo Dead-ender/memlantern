@@ -137,11 +137,11 @@ describe("LoCoMo", () => {
     expect(dev?.talks).toHaveLength(4);
     expect(dev?.questions.every((q) => q.sessions.every((s) => s <= 4))).toBe(true);
     expect(count(dev?.questions ?? [], (q) => q.kind)).toEqual({
-      "multi-hop": 2,
-      time: 2,
-      "open-domain": 2,
-      "single-hop": 2,
-      adversarial: 2,
+      "multi-hop": 3,
+      time: 3,
+      "open-domain": 3,
+      "single-hop": 3,
+      adversarial: 3,
     });
     expect(sample(all, "test")).toEqual(tested);
   });
