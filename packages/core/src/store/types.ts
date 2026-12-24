@@ -49,6 +49,11 @@ export interface Store {
   addSources(scope: Scope, factId: string, messageIds: string[]): Promise<void>;
   /** When each fact was last said: the time of its newest source message, or when it was stored. */
   saidAt(scope: Scope, ids: string[]): Promise<Record<string, string>>;
+  /**
+   * The newest message each fact came from. Left out if another fact from that message is no longer true or
+   * was forgotten, because its words would bring that back. With `includeReplaced`, only forgotten ones count.
+   */
+  heard(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Record<string, Message>>;
   /** False if there was nothing to forget. Works for any session in the namespace. */
   forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean>;
   /**

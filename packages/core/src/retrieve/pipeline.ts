@@ -2,10 +2,16 @@ import type { Embedder } from "../embed/types.ts";
 import type { Reranker } from "../rerank/types.ts";
 import type { Ranked, Store } from "../store/types.ts";
 import type { Fact, Scope } from "../types.ts";
+import { aboutTheUser } from "./person.ts";
 import { rrf } from "./rrf.ts";
 
 export type Retriever = "vector" | "keyword" | "links";
-export type Recalled = Fact & { foundBy: Retriever[]; score: number };
+export type Recalled = Fact & {
+  foundBy: Retriever[];
+  score: number;
+  /** The words the fact was learned from, if it came from a conversation and they are still right. */
+  heard?: { role: string; text: string; at: string };
+};
 
 export type RetrieveOptions = {
   limit: number;
@@ -36,8 +42,10 @@ export async function retrieve(
 ): Promise<Recalled[]> {
   const { limit, includeReplaced, retrievers, reranker } = options;
   const searchOptions = { includeReplaced };
+  // Only for the vectors: rerankers did better with the question as it was asked, and as a search word, "user" would match almost every fact.
+  const meaning = aboutTheUser(query);
   const byVector = async () => {
-    const [vector] = await embedder.embed([query], "query");
+    const [vector] = await embedder.embed([meaning], "query");
     return vector ? ids(await store.nearest(scope, vector, CANDIDATES, searchOptions)) : [];
   };
   const [vector, keyword] = await Promise.all([
@@ -69,11 +77,28 @@ export async function retrieve(
     const fact = facts.get(id);
     return fact && fact.state !== "forgotten" ? [{ ...fact, foundBy, score }] : [];
   });
-  return (reranker ? await rerank(reranker, query, found, options.onWarning) : found).slice(
+  const best = (reranker ? await rerank(reranker, query, found, options.onWarning) : found).slice(
     0,
     limit,
   );
+  const heard = await store.heard(
+    scope,
+    best.map((fact) => fact.id),
+    searchOptions,
+  );
+  return best.map((fact) => {
+    const message = heard[fact.id];
+    if (!message) return fact;
+    const { role, text, at } = message;
+    return { ...fact, heard: { role, text: shorten(text), at } };
+  });
 }
+
+const HEARD_CHARS = 500;
+const shorten = (text: string) => {
+  const chars = [...text];
+  return chars.length > HEARD_CHARS ? `${chars.slice(0, HEARD_CHARS).join("")}…` : text;
+};
 
 async function rerank(
   reranker: Reranker,

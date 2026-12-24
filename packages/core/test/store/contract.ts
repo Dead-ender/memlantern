@@ -47,6 +47,88 @@ export function storeContract(
     const words = async (scope: Scope, q: string, n = 5, opts = {}) =>
       (await store.keyword(scope, q, n, opts)).map((r) => r.id);
 
+    describe("the words a fact was learned from", () => {
+      const say = (scope: Scope, key: string, ...texts: [string, string][]) =>
+        store.addMessages(
+          scope,
+          texts.map(([text, at]) => ({ role: "user", text, at: `${at}T00:00:00.000Z` })),
+          key,
+        );
+      const id = (list: { id: string }[], i: number) => (list[i] as { id: string }).id;
+      const heard = async (scope: Scope, f: Fact, opts = {}) =>
+        (await store.heard(scope, [f.id], opts))[f.id]?.text;
+
+      test("are the newest ones, and only for facts that have some", async () => {
+        const m = await say(mina, "b", ["tea again", "2026-03-01"], ["I like tea", "2026-01-01"]);
+        const tea = await add(mina, "user", "likes tea", { sources: [id(m, 0), id(m, 1)] });
+        const told = await add(mina, "user", "likes plums");
+        expect(await store.heard(mina, [tea.id, told.id, "nope"])).toEqual({
+          [tea.id]: expect.objectContaining({ text: "tea again", role: "user" }),
+        });
+        expect(await store.heard(mina, [])).toEqual({});
+      });
+
+      test("are left out when they also say something outdated", async () => {
+        const m = await say(mina, "b", ["I live in Jaipur and bake bread", "2026-01-01"]);
+        const city = await add(mina, "user", "lives in Jaipur", { sources: [id(m, 0)] });
+        const bread = await add(mina, "user", "bakes bread", { sources: [id(m, 0)] });
+        expect(await heard(mina, bread)).toContain("bread");
+        await replace(mina, city, "lives in Pune");
+        expect(await heard(mina, bread)).toBeUndefined();
+        expect(await heard(mina, bread, { includeReplaced: true })).toContain("Jaipur");
+        expect(await heard(mina, city, { includeReplaced: true })).toContain("Jaipur");
+      });
+
+      test("are not taken from an older message instead, which may say what was true before", async () => {
+        const m = await say(
+          mina,
+          "b",
+          ["I bake bread", "2026-01-01"],
+          ["Jaipur is home, and I bake", "2026-02-01"],
+        );
+        const city = await add(mina, "user", "lives in Jaipur", { sources: [id(m, 1)] });
+        const bread = await add(mina, "user", "bakes", { sources: [id(m, 0), id(m, 1)] });
+        await replace(mina, city, "lives in Pune");
+        expect(await heard(mina, bread)).toBeUndefined();
+      });
+
+      test("are left out when a later message brought the better version", async () => {
+        const m = await say(
+          mina,
+          "b",
+          ["Jaipur, and I bake", "2026-01-01"],
+          ["Pune", "2026-02-01"],
+        );
+        const city = await add(mina, "user", "lives in Jaipur", { sources: [id(m, 0)] });
+        const bakes = await add(mina, "user", "bakes", { sources: [id(m, 0)] });
+        const pune = fact("user", "lives in Pune", { sources: [id(m, 1)] });
+        await store.replaceFact(mina, city.id, pune, await vec("pune"));
+        expect(await heard(mina, bakes)).toBeUndefined();
+      });
+
+      test("never come back after something in them was forgotten", async () => {
+        const m = await say(mina, "b", ["I sing and I bake", "2026-01-01"]);
+        const sing = await add(mina, "user", "sings", { sources: [id(m, 0)] });
+        const bake = await add(mina, "user", "bakes", { sources: [id(m, 0)] });
+        await store.forgetFact(mina, sing.id, "asked");
+        for (const opts of [{}, { includeReplaced: true }])
+          expect(await heard(mina, bake, opts)).toBeUndefined();
+      });
+
+      test("stay within their owner, namespace and session", async () => {
+        const inside = { ...mina, session: "s1" };
+        const m = await say(inside, "b", ["just for now: tea", "2026-01-01"]);
+        const open = await add(mina, "user", "likes tea", { sources: [id(m, 0)] });
+        expect(await heard(mina, open)).toBeUndefined();
+        expect(await heard(inside, open)).toContain("tea");
+        for (const other of [
+          { owner: "tom", namespace: "home" },
+          { owner: "mina", namespace: "work" },
+        ])
+          expect(await store.heard(other, [open.id])).toEqual({});
+      });
+    });
+
     test("a stored fact is found by vector and by keyword", async () => {
       const a = await add(mina, "Leela", "runs a bakery in Kochi");
       await add(mina, "printer", "needs toner");
@@ -177,6 +259,22 @@ export function storeContract(
       const [row] = await store.exportAll(mina, { audit: true });
       expect(row).toMatchObject({ state: "forgotten", forgottenWhy: "wrong" });
       expect(row?.forgottenAt).toBeTruthy();
+    });
+
+    test("forgetting also reaches outdated copies with the same words, but not current ones elsewhere", async () => {
+      for (const why of ["asked", "wrong"] as const) {
+        const scope = { owner: "mina", namespace: why };
+        const [m] = await store.addMessages(scope, [{ role: "user", text: "Agra it is" }], "b");
+        const first = await add(scope, "Eli", "lives in Agra", { sources: [m?.id ?? ""] });
+        await replace(scope, first, "lives in Pune");
+        const again = await add(scope, "eli", "Lives in Agra");
+        const today = await add({ ...scope, session: "s1" }, "Eli", "lives in Agra");
+        await store.forgetFact(scope, again.id, why);
+        expect(await words(scope, "Agra", 5, { includeReplaced: true })).toEqual([]);
+        expect(await store.searchMessages(scope, "Agra", 5)).toEqual([]);
+        expect(await words({ ...scope, session: "s1" }, "Agra")).toEqual([today.id]);
+        expect(await words(scope, "Pune")).toHaveLength(1);
+      }
     });
 
     test("forgetting on request also forgets earlier versions; a wrong fact does not revive them", async () => {

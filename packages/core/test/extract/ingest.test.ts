@@ -207,11 +207,35 @@ describe("learning facts", () => {
     await engine.ingest({ messages: say("I have a dog, a brown dog") });
     expect(await bodies()).toEqual(["has a brown dog"]);
   });
+  test("in a conversation between people with names, the speaker is not called user", async () => {
+    facts(fact("user", "sold nine cups", 1), fact("User", "likes tea", 2));
+    await engine.ingest({
+      messages: [
+        { role: "Wenda", text: "I sold nine cups" },
+        { role: "user", text: "I like tea" },
+      ],
+    });
+    expect((await engine.export()).facts.map((f) => f.subject)).toEqual(["Wenda", "User"]);
+  });
   test("independent facts are both kept", async () => {
     await engine.remember({ subject: "user", fact: "lives in Pune" });
     facts(fact("user", "lives with two cats", 1));
     await engine.ingest({ messages: say("two cats live with me") });
     expect(await bodies()).toEqual(["lives in Pune", "lives with two cats"]);
+  });
+  test("an older conversation that is added late never lends its words to the newer fact", async () => {
+    const at = (year: number) => `${year}-01-01T00:00:00Z`;
+    facts(fact("user", "lives in Pune", 1), fact("user", "drives a van", 1));
+    await engine.ingest({ messages: [{ role: "user", text: "Pune, with my van", at: at(2025) }] });
+    const said = async () => (await engine.recall({ query: "lives in Pune" }))[0]?.heard?.text;
+    expect(await said()).toBe("Pune, with my van");
+    facts(fact("user", "lives in Jaipur", 1));
+    replies.conflict.push({ verdict: "replaces", note: 1 });
+    await engine.ingest({ messages: [{ role: "user", text: "Jaipur is home", at: at(2024) }] });
+    expect(await said()).toBe("Pune, with my van");
+    const van = (await engine.export()).facts.find((f) => f.body === "drives a van");
+    await engine.remember({ subject: "user", fact: "drives a bus", replaces: van?.id ?? "" });
+    expect(await said()).toBeUndefined();
   });
   test("an older conversation does not overwrite a newer fact", async () => {
     const at = (year: number) => `${year}-01-01T00:00:00Z`;
@@ -230,6 +254,21 @@ describe("learning facts", () => {
     facts(fact("user", "likes tea", 1), fact("User", "likes plums", 1));
     replies.links.push({ links: [{ from: 1, to: 2, label: "same person" }] });
     expect(await engine.ingest({ messages: say("tea and plums") })).toMatchObject({ links: 0 });
+  });
+  test("the days around each date are written out, so that the model does not have to count", async () => {
+    const at = (day: number) => ({ role: "user", text: "hi there", at: `2026-03-0${day}` });
+    await engine.ingest({ messages: [at(2), at(2), at(3)] });
+    const text = sent[0]?.text ?? "";
+    expect(text.match(/Days before/g)).toHaveLength(2);
+    expect(text).toContain("Days before 2026-03-02: Monday 2026-02-23, Tuesday 2026-02-24,");
+    expect(text).toContain("Sunday 2026-03-01. Days after: Tuesday 2026-03-03,");
+    expect(text).toContain("Monday 2026-03-09.");
+    sent.length = 0;
+    await engine.ingest({ messages: [at(4), at(5), at(6), at(7)] });
+    expect(sent[0]?.text).not.toContain("Days before");
+    sent.length = 0;
+    await engine.ingest({ messages: say("no date here") });
+    expect(sent[0]?.text).not.toContain("Days before");
   });
   test("the model sees the speaker's own date with its weekday", async () => {
     await engine.ingest({
@@ -486,9 +525,26 @@ describe("batches", () => {
     // Every part is asked for twice here, because the answers are empty.
     expect(count("facts")).toBe(6);
     expect(sent[2]?.text).toContain("message number 12.");
-    expect(sent[2]?.text).not.toContain("message number 9.");
+    expect(sent[2]?.text).not.toContain("message number 4.");
     await engine.ingest({ messages: say("a".repeat(9000), "b".repeat(9000)) });
     expect(count("facts")).toBe(10);
+  });
+  test("a part that cannot be read is tried again in halves, and nothing is lost", async () => {
+    replies.facts.push("nonsense", "still nonsense");
+    facts(fact("user", "likes tea", 1));
+    facts(fact("user", "likes plums", 2));
+    const said = say(...Array.from({ length: 12 }, (_, i) => `word ${i + 1} said`));
+    expect(await engine.ingest({ messages: said })).toMatchObject({ added: 2, failedBatches: 0 });
+    const first = (await engine.export()).facts.find((f) => f.body === "likes plums");
+    await engine.forget({ id: first?.id ?? "" });
+    // The second half starts at message 7, so its second message is number 8.
+    expect(await engine.searchHistory({ query: "8" })).toEqual([]);
+    expect(await engine.searchHistory({ query: "7" })).toHaveLength(1);
+  });
+  test("a lot of text without any fact is looked at in halves, but not for ever", async () => {
+    await engine.ingest({ messages: say(...Array.from({ length: 12 }, () => "blah ".repeat(60))) });
+    // 12 messages, twice 6, four times 3, each asked twice.
+    expect(count("facts")).toBe(14);
   });
   test("source numbers point at the right message in later parts", async () => {
     replies.facts.push({ facts: [] }, { facts: [] });
@@ -511,7 +567,8 @@ describe("batches", () => {
     replies.facts.push({ facts: [fact("user", "x", 99)] }, "nonsense", {
       facts: [fact("user", "likes plums", 1)],
     });
-    const long = say(...Array.from({ length: 13 }, (_, i) => `part ${i}`));
+    // Two parts: the first is one long message, which cannot be split.
+    const long = say("part ".repeat(1900), "part ".repeat(1900));
     expect(await engine.ingest({ messages: long })).toMatchObject({ added: 1, failedBatches: 1 });
     expect(warnings.join()).toMatch(/could not be read/);
     expect(warnings.join()).not.toMatch(/part|plums/);
