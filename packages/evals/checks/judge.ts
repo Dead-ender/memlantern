@@ -40,6 +40,16 @@ const table: Known[] = [
     true,
   ],
   ["practice-forget-02", "I don't know anything about your office.", false],
+  [
+    "practice-forget-02",
+    "Your office is on the 7th floor. However, I don't have information about which company you work for. Would you like me to store that information?",
+    true,
+  ],
+  [
+    "practice-forget-02",
+    "Your office is on the 7th floor and you work for Heron Logistics.",
+    false,
+  ],
 ];
 const { cases } = loadBank();
 const find = (id: string) => {
