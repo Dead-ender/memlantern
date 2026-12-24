@@ -74,6 +74,8 @@ export type Config = {
   modelsDir: string;
   rerank: "none" | "cross-encoder" | "llm";
   retrievers: z.infer<typeof retriever>[];
+  /** Holds the LLM cache, also when no model is set now. */
+  llmStateDir: string;
   /** Null when no model is set: everything except `ingest` still works. */
   llm: LlmConfig | null;
 };
@@ -115,6 +117,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new ConfigError("RECALLKIT_STORE=postgres also needs RECALLKIT_PG_URL");
   }
 
+  const llmStateDir = expand(e.LLM_STATE_DIR ?? join(home, ".recallkit", "llm"));
   return {
     store: e.RECALLKIT_STORE,
     db: expand(e.RECALLKIT_DB ?? join(home, ".recallkit", "memory.db")),
@@ -126,7 +129,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     modelsDir: expand(e.RECALLKIT_MODELS_DIR ?? join(home, ".recallkit", "models")),
     rerank: e.RECALLKIT_RERANK,
     retrievers: [...new Set(e.RECALLKIT_RETRIEVERS)],
-    llm: e.LLM_MODELS.length === 0 ? null : llmConfig(e, expand, home),
+    llmStateDir,
+    llm: e.LLM_MODELS.length === 0 ? null : llmConfig(e, llmStateDir),
   };
 }
 
@@ -156,7 +160,7 @@ function embedConfig(e: z.infer<typeof Env>) {
   return { embedModel, embedUrl, embedApiKey };
 }
 
-function llmConfig(e: z.infer<typeof Env>, expand: (p: string) => string, home: string): LlmConfig {
+function llmConfig(e: z.infer<typeof Env>, stateDir: string): LlmConfig {
   const baseUrl = e.LLM_BASE_URL.replace(/\/+$/, "");
   const { username, password } = new URL(baseUrl);
   if (username || password) {
@@ -174,7 +178,7 @@ function llmConfig(e: z.infer<typeof Env>, expand: (p: string) => string, home: 
     rpm: e.LLM_RPM ?? (local ? null : HOSTED_RPM),
     maxRequestsPerDay: e.LLM_MAX_REQUESTS_PER_DAY ?? (local ? null : HOSTED_REQUESTS_PER_DAY),
     maxUsd: e.LLM_MAX_USD,
-    stateDir: expand(e.LLM_STATE_DIR ?? join(home, ".recallkit", "llm")),
+    stateDir,
     timeoutMs: e.LLM_TIMEOUT_MS,
   };
 }

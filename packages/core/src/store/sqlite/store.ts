@@ -95,8 +95,18 @@ export class SqliteStore implements Store {
     return this.#open;
   }
 
-  async open(meta: { embedModel: string; embedDim: number }): Promise<void> {
+  async open(meta?: { embedModel: string; embedDim: number }): Promise<void> {
     await this.close();
+    try {
+      this.#openFile(meta);
+    } catch (error) {
+      if (error instanceof StoreError) throw error;
+      const reason = error instanceof Error ? error.message : "unknown problem";
+      throw new StoreError(`Could not open the memory database at ${this.#path}: ${reason}`);
+    }
+  }
+
+  #openFile(meta?: { embedModel: string; embedDim: number }): void {
     const inMemory = this.#path === ":memory:";
     if (!inMemory) mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });
     const db = new DatabaseSync(this.#path, { allowExtension: true, timeout: this.#busyMs });
@@ -108,7 +118,6 @@ export class SqliteStore implements Store {
       enableWal(db, this.#busyMs);
       db.exec("pragma foreign_keys = on; pragma secure_delete = on;");
       this.#open = db;
-      this.#dim = meta.embedDim;
       this.#transaction(() => {
         migrate(db);
         this.#checkEmbedder(meta);
@@ -125,8 +134,15 @@ export class SqliteStore implements Store {
     this.#open = undefined;
   }
 
-  #checkEmbedder({ embedModel, embedDim }: { embedModel: string; embedDim: number }): void {
+  #checkEmbedder(meta?: { embedModel: string; embedDim: number }): void {
     const saved = this.#db.prepare("select value from meta where key = 'embedder'").get();
+    if (!meta) {
+      if (!saved) throw new StoreError("This is not a recallkit database");
+      this.#dim = Number(JSON.parse(String(saved.value))[1]);
+      return;
+    }
+    const { embedModel, embedDim } = meta;
+    this.#dim = embedDim;
     const wanted = JSON.stringify([embedModel, embedDim]);
     if (!saved) {
       this.#db.prepare("insert into meta values ('embedder', ?)").run(wanted);

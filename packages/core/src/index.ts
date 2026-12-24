@@ -1,10 +1,11 @@
+export * from "./admin.ts";
 export * from "./config.ts";
 export * from "./embed/http.ts";
 export * from "./embed/local.ts";
 export type * from "./embed/types.ts";
 export * from "./engine.ts";
 export * from "./errors.ts";
-export type { IngestResult } from "./extract/ingest.ts";
+export type { IngestResult, Progress } from "./extract/ingest.ts";
 export * from "./llm/client.ts";
 export * from "./llm/json.ts";
 export * from "./rerank/cross-encoder.ts";
@@ -19,4 +20,4 @@ export type * from "./store/types.ts";
 export * from "./telemetry.ts";
 export type * from "./types.ts";
 
-export const VERSION = "0.0.0";
+export const VERSION = "0.1.0";

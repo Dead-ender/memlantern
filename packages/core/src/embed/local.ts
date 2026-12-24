@@ -1,23 +1,29 @@
 import type { FeatureExtractionPipeline } from "@huggingface/transformers";
 import { EmbedderError } from "../errors.ts";
 import { withPrefix } from "./prefix.ts";
+import { loadTransformers } from "./runtime.ts";
 import type { Embedder } from "./types.ts";
 
 const KNOWN_DIMS: Record<string, number> = { "Xenova/bge-small-en-v1.5": 384 };
-const BATCH = 32;
+/** Small, because the runtime never gives back the memory that a batch of long texts needs. */
+const BATCH = 8;
 
 /** Embeddings on this computer's CPU. The model is downloaded once, into `modelsDir`. */
 export async function localEmbedder(model: string, modelsDir: string): Promise<Embedder> {
   let loading: Promise<FeatureExtractionPipeline> | undefined;
   const load = () => {
     loading ??= (async () => {
-      const { env, pipeline } = await import("@huggingface/transformers");
+      const { env, pipeline } = await loadTransformers();
       env.cacheDir = modelsDir;
-      return pipeline("feature-extraction", model, { dtype: "q8" });
+      return pipeline("feature-extraction", model, { dtype: "q8", device: "auto" });
     })().catch((error) => {
       // Let the next call try again, for example once the network is back.
       loading = undefined;
-      throw new EmbedderError(`Could not load the embedding model "${model}"`, { cause: error });
+      const reason = error instanceof Error ? error.message : "unknown problem";
+      throw new EmbedderError(
+        `Could not load the embedding model "${model}": ${reason}. It is downloaded the first time, which needs an internet connection.`,
+        { cause: error },
+      );
     });
     return loading;
   };

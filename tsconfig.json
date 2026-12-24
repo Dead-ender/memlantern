@@ -5,6 +5,7 @@
     "packages/*/test",
     "packages/*/spikes/*.ts",
     "packages/*/checks/*.ts",
+    "packages/*/build.ts",
     "vitest.config.ts"
   ]
 }

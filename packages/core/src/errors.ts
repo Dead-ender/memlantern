@@ -33,3 +33,23 @@ export class LlmBudgetError extends RecallKitError {}
 export class LlmCostError extends RecallKitError {}
 /** The model did not return the requested JSON, even after one repair attempt. */
 export class LlmJsonError extends RecallKitError {}
+
+/** SQLite's primary result codes that a user can do something about. */
+const SQLITE_PROBLEMS: Record<number, string> = {
+  5: "The memory database is busy, because another program is writing to it. Try again.",
+  8: "The memory database is read-only. Check the permissions of the file and its folder.",
+  10: "The memory database could not be read or written, because of a disk problem.",
+  11: "The memory database is damaged. Restore it from a backup.",
+  13: "The disk is full, so nothing was stored.",
+  26: "The memory database is damaged, or it is not a database.",
+};
+
+/** A message that is safe to show, or undefined if the error could contain what the user wrote. */
+export function safeMessage(error: unknown): string | undefined {
+  if (error instanceof RecallKitError) return error.message;
+  const { code, errcode } = (error ?? {}) as { code?: unknown; errcode?: unknown };
+  // The lowest byte is the primary code.
+  if (code === "ERR_SQLITE_ERROR" && typeof errcode === "number")
+    return SQLITE_PROBLEMS[errcode & 0xff];
+  return undefined;
+}
