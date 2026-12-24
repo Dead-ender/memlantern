@@ -29,9 +29,11 @@ export function assertScope(scope: Scope): void {
           ? `must be at most ${MAX_SCOPE_LENGTH} characters`
           : value !== value.trim()
             ? "must not start or end with a space"
-            : /[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value)
+            : /[\p{Cc}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(value)
               ? "must not contain control or invisible characters"
-              : undefined;
+              : value !== value.normalize("NFC")
+                ? "must use composed (NFC) characters"
+                : undefined;
     if (problem) throw new InvalidScopeError(`${field} ${problem}`);
   }
 }

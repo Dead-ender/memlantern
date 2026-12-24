@@ -51,6 +51,8 @@ test.each([
   ["LLM_MAX_REQUESTS_PER_DAY", "-1"],
   ["LLM_MAX_USD", "-1"],
   ["LLM_BASE_URL", "not a url"],
+  ["LLM_BASE_URL", "https://user:word@api.example.com/v1"],
+  ["LLM_TIMEOUT_MS", "99999999999"],
   ["RECALLKIT_STORE", "mysql"],
   ["RECALLKIT_RETRIEVERS", "vector,magic"],
   ["RECALLKIT_NAMESPACE", "a\u200bb"],
