@@ -403,6 +403,8 @@ describe("an empty answer", () => {
     replies.facts.push({ facts: [] });
     facts(fact("user", "lives in Pune", 1));
     expect(await engine.ingest({ messages: say(long) })).toMatchObject({ added: 1, llmCalls: 2 });
+    expect(sent[1]?.text).toContain("You listed no facts at all");
+    expect(sent[0]?.text).not.toContain("You listed no facts at all");
   });
   test("is accepted the second time, and at once for small talk", async () => {
     expect(await engine.ingest({ messages: say(long) })).toMatchObject({ added: 0, llmCalls: 2 });

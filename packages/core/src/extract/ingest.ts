@@ -8,7 +8,7 @@ import {
   InvalidInputError,
   LlmJsonError,
 } from "../errors.ts";
-import type { ChatRequest, LlmClient } from "../llm/client.ts";
+import type { ChatMessage, ChatRequest, LlmClient } from "../llm/client.ts";
 import { completeJson } from "../llm/json.ts";
 import { factText } from "../retrieve/pipeline.ts";
 import { assertNoCredentials, assertSafeFact, credentialMessages } from "../safety/guard.ts";
@@ -67,6 +67,8 @@ const FORGOTTEN_MIN = 0.65;
 const MAX_FACTS = 50;
 /** Characters. Below this, "no facts" is believed the first time. */
 const WORTH_ASKING_AGAIN = 40;
+const LOOK_AGAIN =
+  "You listed no facts at all. Go through the messages once more, one by one, and list every fact a speaker tells about themselves or people they know. If there really is none, send the same answer again.";
 const MAX_LINK_NOTES = 30;
 const IGNORED_ROLES = new Set(["system", "developer", "tool", "function"]);
 
@@ -217,18 +219,13 @@ class Run {
     prompt: Prompt,
     content: string,
     schema: z.ZodType<T>,
-    repeat = 0,
+    followUp: ChatMessage[] = [],
   ): Promise<T | undefined> {
     const request: ChatRequest = {
       temperature: 0,
-      // Another number gets a new answer instead of the saved one.
-      repeat,
       thinking: false,
       maxTokens: 4000,
-      messages: [
-        { role: "system", content: prompt.text },
-        { role: "user", content },
-      ],
+      messages: [{ role: "system", content: prompt.text }, { role: "user", content }, ...followUp],
     };
     try {
       const { value, calls } = await completeJson(this.#options.llm, request, schema);
@@ -259,10 +256,15 @@ class Run {
     if (people.length === 0) return;
     const schema = factsSchema(people, end - start);
     let found = await this.#ask(PROMPTS.facts, lines.join("\n"), schema);
-    // Small models sometimes answer "no facts" for a whole conversation, and get it right the next time.
+    // Small models sometimes answer "no facts" for a whole conversation. Asking the same again often gives the
+    // same answer; a reminder helps.
     const chars = people.reduce((sum, n) => sum + (all[start + n - 1]?.text.length ?? 0), 0);
     if (chars >= WORTH_ASKING_AGAIN && found?.messages.every(({ facts }) => facts.length === 0)) {
-      found = (await this.#ask(PROMPTS.facts, lines.join("\n"), schema, 1)) ?? found;
+      const reminder: ChatMessage[] = [
+        { role: "assistant", content: JSON.stringify(found) },
+        { role: "user", content: LOOK_AGAIN },
+      ];
+      found = (await this.#ask(PROMPTS.facts, lines.join("\n"), schema, reminder)) ?? found;
     }
     if (!found) {
       this.#result.failedBatches++;
