@@ -73,7 +73,7 @@ rmSync(dist, { recursive: true, force: true });
 const bundle = await rolldown({
   input: join(here, "src/cli.ts"),
   platform: "node",
-  external: ["sqlite-vec"],
+  external: ["sqlite-vec", "pg-native"],
   plugins: [leaveOut],
 });
 const { output } = await bundle.write({
@@ -85,6 +85,9 @@ const { output } = await bundle.write({
 await bundle.close();
 
 cpSync(join(core, "store/sqlite/migrations"), join(dist, "migrations"), { recursive: true });
+cpSync(join(core, "store/postgres/migrations-postgres"), join(dist, "migrations-postgres"), {
+  recursive: true,
+});
 cpSync(join(core, "extract/prompts"), join(dist, "prompts"), { recursive: true });
 const wasm = fileURLToPath(import.meta.resolve(`onnxruntime-web/${WASM}`));
 copyFileSync(wasm, join(dist, WASM));
@@ -98,6 +101,14 @@ function packageOf(file: string): { dir: string; json: Record<string, unknown> }
     if (json.name && json.version) return { dir, json };
   }
   return undefined;
+}
+
+/** Some packages have the text only at the end of their README. */
+function licenceInReadme(dir: string): string[] {
+  const readme = readdirSync(dir).find((file) => /^readme/i.test(file));
+  const text = readme ? readFileSync(join(dir, readme), "utf8") : "";
+  const found = /^#+ *licen[cs]e *$([\s\S]*)/im.exec(text)?.[1]?.trim() ?? "";
+  return /copyright/i.test(found) && /permission is hereby granted/i.test(found) ? [found] : [];
 }
 
 const files = output.flatMap((item) => (item.type === "chunk" ? Object.keys(item.modules) : []));
@@ -117,6 +128,7 @@ const notices = [...packages]
       .filter((file) => /^(licen[cs]e|notice|copying)/i.test(file))
       .map((file) => readFileSync(join(dir, file), "utf8").trim());
     if (texts.length === 0 && name.startsWith("onnxruntime-")) texts.push(MICROSOFT_MIT);
+    if (texts.length === 0) texts.push(...licenceInReadme(dir));
     if (texts.length === 0)
       throw new Error(`${name} has no licence file: add its text to build.ts`);
     return `${"=".repeat(80)}\n${name} (${licence})\n${"=".repeat(80)}\n\n${texts.join("\n\n")}\n`;

@@ -25,9 +25,9 @@ Usage:
   recallkit purge [--yes]      Delete forgotten facts for good. Asks first, unless --yes is given.
 
 Options:
-  --db <file>          Database file. Default: ~/.recallkit/memory.db
+  --db <file>          Database file of SQLite. Default: ~/.recallkit/memory.db
   --namespace <name>   Keeps separate memories apart, for example per project. Default: default
-  --store <kind>       sqlite
+  --store <kind>       sqlite or postgres. Postgres also needs RECALLKIT_PG_URL. Default: sqlite
   --embed <kind>       local, ollama or openai. Default: local
   --rerank <kind>      none, cross-encoder or llm. Default: none
   --http               Serve over HTTP at /mcp instead of stdin and stdout
@@ -228,7 +228,9 @@ async function purge(config: Config, yes: boolean): Promise<number> {
   try {
     const count = await admin.forgotten();
     const facts = `${count} forgotten ${count === 1 ? "fact" : "facts"}`;
-    const where = `namespace "${config.namespace}" of ${config.db}`;
+    // The address of a Postgres server can hold a password.
+    const place = config.store === "postgres" ? "the Postgres database" : config.db;
+    const where = `namespace "${config.namespace}" of ${place}`;
     if (!yes && count > 0) {
       const input = createInterface({ input: process.stdin, output: process.stderr });
       const closed = new Promise<string>((done) => input.once("close", () => done("")));

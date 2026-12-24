@@ -5,8 +5,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LlmClient, SqliteStore, VERSION } from "@recallkit/core";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { createStore, LlmClient, loadConfig, SqliteStore, VERSION } from "@recallkit/core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 import packageJson from "../package.json" with { type: "json" };
 
 const CLI = new URL("../src/cli.ts", import.meta.url).pathname;
@@ -225,5 +226,57 @@ describe("export and purge", () => {
     expect(err).toContain("1");
     expect(readFileSync(db, "latin1")).not.toContain("Quixotropolis");
     expect(readFileSync(join(stateDir, "llm.db"), "latin1")).not.toContain("Quixotropolis");
+  });
+});
+
+describe("with Postgres", () => {
+  let lite: Awaited<ReturnType<typeof startPglite>>["lite"];
+  let server: Awaited<ReturnType<typeof servePglite>>;
+  let env: Record<string, string>;
+  beforeAll(async () => {
+    ({ lite } = await startPglite());
+    server = await servePglite(lite);
+    env = {
+      RECALLKIT_STORE: "postgres",
+      RECALLKIT_PG_URL: `postgres://postgres:s3cretWord@${server.getServerConn()}/postgres`,
+    };
+  });
+  afterAll(async () => {
+    await server.stop();
+    await lite.close();
+  });
+
+  test("export and purge work, and never show the address", async () => {
+    const empty = await run(["export"], "", env);
+    expect(empty.code).toBe(1);
+    expect(empty.err).toMatch(/no memory yet/);
+
+    const store = createStore(loadConfig({ HOME: dir, ...env }));
+    await store.open(EMBEDDER);
+    const vector = new Float32Array(384).fill(0.1);
+    const add = (body: string) =>
+      store.addFact(scope, { subject: "user", body, kind: "attribute", origin: "stated" }, vector);
+    const gone = await add("lives in Quixotropolis");
+    await add("likes tea");
+    await store.forgetFact(scope, gone.id, "asked");
+    await store.close();
+
+    const shown = JSON.parse((await run(["export"], "", env)).out);
+    expect(shown.facts).toMatchObject([{ fact: "likes tea" }]);
+    expect(JSON.parse((await run(["export", "--all"], "", env)).out).facts).toHaveLength(2);
+    const purged = await run(["purge", "--yes"], "", env);
+    expect(purged).toMatchObject({ code: 0 });
+    expect(purged.err).toMatch(/Deleted 1 forgotten fact in namespace "default" of the Postgres/);
+    expect(purged.err).not.toContain("s3cretWord");
+    expect(JSON.parse((await run(["export", "--all"], "", env)).out).facts).toHaveLength(1);
+    expect(existsSync(db)).toBe(false);
+  });
+
+  test("a server that cannot be reached is an error an agent can read", async () => {
+    const far = { ...env, RECALLKIT_PG_URL: "postgres://me:s3cretWord@127.0.0.1:1/x" };
+    const { code, err } = await run(["export"], "", far);
+    expect(code).toBe(1);
+    expect(err).toMatch(/Postgres server cannot be reached/);
+    expect(err).not.toContain("s3cretWord");
   });
 });
