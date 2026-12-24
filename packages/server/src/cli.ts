@@ -16,6 +16,7 @@ import {
 } from "@recallkit/core";
 import { parseTokens, startHttp } from "./http.ts";
 import { createServer, toOutput } from "./server.ts";
+import { startTracing, tracesUrl } from "./tracing.ts";
 
 const HELP = `recallkit ${VERSION}: long-term memory for AI agents, as an MCP server
 
@@ -143,12 +144,15 @@ async function serve(
   console.log = console.info = console.debug = console.error;
   const tokens = parseTokens(process.env.RECALLKIT_HTTP_TOKENS);
   const engine = lazyEngine(config);
+  const url = tracesUrl(process.env);
+  const stopTracing = url ? await startTracing(url, log) : undefined;
 
   let stopping = false;
   const stop = async (code: number) => {
     if (stopping) return;
     stopping = true;
     await engine.close().catch(() => undefined);
+    await stopTracing?.();
     process.exit(code);
   };
   process.on("SIGINT", () => stop(0));
