@@ -4,6 +4,7 @@ export * from "./embed/local.ts";
 export type * from "./embed/types.ts";
 export * from "./engine.ts";
 export * from "./errors.ts";
+export type { IngestResult } from "./extract/ingest.ts";
 export * from "./llm/client.ts";
 export * from "./llm/json.ts";
 export * from "./rerank/cross-encoder.ts";

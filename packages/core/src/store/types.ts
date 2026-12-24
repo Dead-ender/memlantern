@@ -12,7 +12,11 @@ export type NewLink = { from: string; to: string; label: string };
 export type NewMessage = { role: string; text: string; at?: string };
 export type Ranked = { id: string; score: number };
 export type BatchResult = { added: number; replaced: number; links: number };
+/** `digest` identifies the messages of the batch, `prompts` the prompt versions used on them. */
+export type SavedBatch = BatchResult & { digest: string; prompts: string };
 export type SearchOptions = { includeReplaced?: boolean };
+/** `onlyForgotten` is for `ingest`, which must notice when a forgotten fact comes back. */
+export type NearestOptions = SearchOptions & { onlyForgotten?: boolean };
 /** `asked`: the user wants it gone, earlier versions too. `wrong`: only this fact was a mistake. */
 export type ForgetReason = "asked" | "wrong";
 /** With `audit`, everything in the namespace: forgotten facts and all sessions. For the user only. */
@@ -35,6 +39,12 @@ export interface Store {
   replaceFact(scope: Scope, oldId: string, fact: NewFact, vector: Float32Array): Promise<Fact>;
   /** A current fact with the same words, ignoring case and spacing. */
   findSame(scope: Scope, subject: string, body: string): Promise<Fact | null>;
+  /** The last forgotten fact with the same words, in any session, unless they are current again. */
+  findForgotten(scope: Scope, subject: string, body: string): Promise<Fact | null>;
+  /** Adds messages a fact also comes from. If the fact is already forgotten, they are hidden at once. */
+  addSources(scope: Scope, factId: string, messageIds: string[]): Promise<void>;
+  /** When each fact was last said: the time of its newest source message, or when it was stored. */
+  saidAt(scope: Scope, ids: string[]): Promise<Record<string, string>>;
   /** False if there was nothing to forget. Works for any session in the namespace. */
   forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean>;
   /**
@@ -43,7 +53,7 @@ export interface Store {
    */
   purge(scope: Scope): Promise<number>;
   /** By cosine similarity, best first. */
-  nearest(scope: Scope, vector: Float32Array, n: number, opts?: SearchOptions): Promise<Ranked[]>;
+  nearest(scope: Scope, vector: Float32Array, n: number, opts?: NearestOptions): Promise<Ranked[]>;
   keyword(scope: Scope, query: string, n: number, opts?: SearchOptions): Promise<Ranked[]>;
   /** Facts one link away from the given ones, in the order of `ids`. */
   linked(scope: Scope, ids: string[], n: number, opts?: SearchOptions): Promise<Ranked[]>;
@@ -52,11 +62,24 @@ export interface Store {
   /** Skips links to facts that are missing or not visible. Returns how many were new. */
   addLinks(scope: Scope, links: NewLink[]): Promise<number>;
   links(scope: Scope, opts?: ExportOptions): Promise<NewLink[]>;
-  /** Adding the same batch again returns the messages already stored. */
-  addMessages(scope: Scope, messages: NewMessage[], batchKey: string): Promise<Message[]>;
+  /**
+   * Adding the same batch again returns the messages already stored. Messages marked in `hide` are stored
+   * hidden, which keeps the positions of the others.
+   */
+  addMessages(
+    scope: Scope,
+    messages: NewMessage[],
+    batchKey: string,
+    hide?: boolean[],
+  ): Promise<Message[]>;
+  /**
+   * For each message: is it a source of a forgotten fact, in any session of the namespace? Without a time,
+   * the role and text decide. With a time, it must match too: the same words said later are new.
+   */
+  hidden(scope: Scope, messages: NewMessage[]): Promise<boolean[]>;
   searchMessages(scope: Scope, query: string, n: number): Promise<Message[]>;
-  batch(scope: Scope, key: string): Promise<BatchResult | null>;
-  saveBatch(scope: Scope, key: string, result: BatchResult): Promise<void>;
+  batch(scope: Scope, key: string): Promise<SavedBatch | null>;
+  saveBatch(scope: Scope, key: string, batch: SavedBatch): Promise<void>;
   exportAll(scope: Scope, opts?: ExportOptions): Promise<Fact[]>;
   close(): Promise<void>;
 }

@@ -36,6 +36,8 @@ create table messages (
   unique (owner, namespace, batch_key, position)
 ) strict;
 
+create index messages_hidden on messages (owner, namespace, role, text) where hidden = 1;
+
 create table fact_sources (
   fact_num integer not null references facts (num) on delete cascade,
   message_num integer not null references messages (num) on delete cascade,
@@ -62,6 +64,8 @@ create table batches (
   added integer not null,
   replaced integer not null,
   links integer not null,
+  digest text not null,
+  prompts text not null,
   created_at text not null,
   primary key (owner, namespace, batch_key)
 ) strict;

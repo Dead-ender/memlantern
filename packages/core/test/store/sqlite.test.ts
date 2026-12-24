@@ -1,9 +1,13 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
+import { LlmState } from "../../src/llm/state.ts";
 import { SqliteStore } from "../../src/store/sqlite/store.ts";
+import { enableWal } from "../../src/store/sqlite/wal.ts";
 import { fakeEmbedder } from "../fakes.ts";
 import { META, storeContract } from "./contract.ts";
 
@@ -145,4 +149,49 @@ test("a purge blocked by another program says so, and running it again finishes 
     .map((name) => readFileSync(join(dir, name)).toString("latin1"))
     .join("");
   expect(raw).not.toContain("Quixotropolis");
+});
+
+/** Another program that is just creating the file and keeps it locked for a moment. */
+async function lockedElsewhere(path: string): Promise<void> {
+  const script = `const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec("begin exclusive; create table if not exists other (a)");
+    console.log("locked");
+    setTimeout(() => { db.exec("commit"); db.close(); }, 300);`;
+  const child = spawn(process.execPath, ["--no-warnings", "-e", script, path]);
+  await once(child.stdout, "data");
+}
+
+test("opening waits while another program is creating the same file", async () => {
+  const path = join(dir, "busy.db");
+  await lockedElsewhere(path);
+  const waiting = new SqliteStore(path);
+  await waiting.open(META);
+  await waiting.close();
+
+  await lockedElsewhere(join(dir, "llm.db"));
+  new LlmState(dir).close();
+});
+
+test("opening gives up with a clear error if the file stays locked", async () => {
+  const path = join(dir, "stuck.db");
+  await lockedElsewhere(path);
+  await expect(new SqliteStore(path, Date.now, 50).open(META)).rejects.toThrow(/another program/i);
+});
+
+test("switching to write-ahead logging is tried again when SQLite reports a lock at once", () => {
+  let calls = 0;
+  const flaky = {
+    exec: () => {
+      if (++calls < 4) throw new Error("database is locked");
+    },
+  };
+  enableWal(flaky as unknown as DatabaseSync, 5000);
+  expect(calls).toBe(4);
+  const broken = {
+    exec: () => {
+      throw new Error("disk I/O error");
+    },
+  };
+  expect(() => enableWal(broken as unknown as DatabaseSync, 5000)).toThrow("disk I/O error");
 });

@@ -12,16 +12,18 @@ import { uuidv7 } from "../../ids.ts";
 import type { Fact, FactState, Message, Scope } from "../../types.ts";
 import { sameKey, searchTerms } from "../text.ts";
 import type {
-  BatchResult,
   ExportOptions,
   ForgetReason,
+  NearestOptions,
   NewFact,
   NewLink,
   NewMessage,
   Ranked,
+  SavedBatch,
   SearchOptions,
   Store,
 } from "../types.ts";
+import { enableWal } from "./wal.ts";
 import { wipeDeleted } from "./wipe.ts";
 
 type Row = Record<string, SQLInputValue>;
@@ -103,7 +105,8 @@ export class SqliteStore implements Store {
       sqliteVec.load(db);
       db.enableLoadExtension(false);
       // secure_delete overwrites deleted rows, which purge relies on.
-      db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma secure_delete = on;");
+      enableWal(db, this.#busyMs);
+      db.exec("pragma foreign_keys = on; pragma secure_delete = on;");
       this.#open = db;
       this.#dim = meta.embedDim;
       this.#transaction(() => {
@@ -205,17 +208,71 @@ export class SqliteStore implements Store {
       STATE.current,
       vector,
     );
-    for (const source of new Set(fact.sources)) {
+    this.#addSources(scope, num, fact.sources ?? []);
+    const saved = this.#get(`select ${FACT} from facts f where num = ?`, num);
+    return toFact(saved as Row);
+  }
+
+  #addSources(scope: Scope, factNum: bigint, messageIds: string[]): void {
+    for (const id of messageIds) {
       this.#run(
-        `insert into fact_sources select ?, num from messages where id = ? and owner = ? and namespace = ?`,
-        num,
-        source,
+        `insert or ignore into fact_sources
+         select ?, num from messages where id = ? and owner = ? and namespace = ?`,
+        factNum,
+        id,
         scope.owner,
         scope.namespace,
       );
     }
-    const saved = this.#get(`select ${FACT} from facts f where num = ?`, num);
-    return toFact(saved as Row);
+  }
+
+  #hideSources(scope: Scope, factNum: number): void {
+    this.#run(
+      `update messages set hidden = 1 where owner = ? and namespace = ?
+       and num in (select message_num from fact_sources where fact_num = ?)`,
+      scope.owner,
+      scope.namespace,
+      factNum,
+    );
+  }
+
+  async addSources(scope: Scope, factId: string, messageIds: string[]): Promise<void> {
+    this.#transaction(() => {
+      const fact = this.#get(
+        "select num, state from facts where id = ? and owner = ? and namespace = ?",
+        factId,
+        scope.owner,
+        scope.namespace,
+      );
+      if (!fact) return;
+      this.#addSources(scope, BigInt(Number(fact.num)), messageIds);
+      if (fact.state === "forgotten") this.#hideSources(scope, Number(fact.num));
+    });
+  }
+
+  async saidAt(scope: Scope, ids: string[]): Promise<Record<string, string>> {
+    const rows = this.#all(
+      `select f.id, coalesce(max(m.at), f.created_at) as said from json_each(?) s
+       join facts f on f.id = s.value
+       left join fact_sources fs on fs.fact_num = f.num
+       left join messages m on m.num = fs.message_num
+       where ${IN_SCOPE} group by f.id`,
+      JSON.stringify(ids),
+      ...inScope(scope),
+    );
+    return Object.fromEntries(rows.map((row) => [String(row.id), String(row.said)]));
+  }
+
+  async findForgotten(scope: Scope, subject: string, body: string): Promise<Fact | null> {
+    if (this.#same(scope, subject, body)) return null;
+    const row = this.#get(
+      `select ${FACT} from facts f where f.same_key = ? and f.state = 'forgotten'
+       and f.owner = ? and f.namespace = ? order by f.forgotten_at desc limit 1`,
+      sameKey(subject, body),
+      scope.owner,
+      scope.namespace,
+    );
+    return row ? toFact(row) : null;
   }
 
   async addFact(scope: Scope, fact: NewFact, vector: Float32Array): Promise<Fact> {
@@ -337,13 +394,7 @@ export class SqliteStore implements Store {
           why,
           num,
         );
-        this.#run(
-          `update messages set hidden = 1 where owner = ? and namespace = ?
-           and num in (select message_num from fact_sources where fact_num = ?)`,
-          scope.owner,
-          scope.namespace,
-          num,
-        );
+        this.#hideSources(scope, num);
       }
       return true;
     });
@@ -383,7 +434,7 @@ export class SqliteStore implements Store {
     scope: Scope,
     vector: Float32Array,
     n: number,
-    opts?: SearchOptions,
+    opts?: NearestOptions,
   ): Promise<Ranked[]> {
     const bytes = this.#bytes(vector);
     // vec0 has no "or", so shared facts and session facts are two searches.
@@ -391,12 +442,17 @@ export class SqliteStore implements Store {
     const rows = sessions.flatMap((session) =>
       this.#all(
         `select num, distance from vectors where embedding match ? and k = ? and scope = ? and session = ?
-         and state <= ?`,
+         and state >= ? and state <= ?`,
         bytes,
         BigInt(n),
         partition(scope),
         session,
-        opts?.includeReplaced ? STATE.replaced : STATE.current,
+        opts?.onlyForgotten ? STATE.forgotten : STATE.current,
+        opts?.onlyForgotten
+          ? STATE.forgotten
+          : opts?.includeReplaced
+            ? STATE.replaced
+            : STATE.current,
       ),
     );
     return rows
@@ -488,13 +544,18 @@ export class SqliteStore implements Store {
     }));
   }
 
-  async addMessages(scope: Scope, messages: NewMessage[], batchKey: string): Promise<Message[]> {
+  async addMessages(
+    scope: Scope,
+    messages: NewMessage[],
+    batchKey: string,
+    hide: boolean[] = [],
+  ): Promise<Message[]> {
     return this.#transaction(() => {
       const now = this.#now();
       messages.forEach((message, position) => {
         this.#run(
-          `insert or ignore into messages (id, owner, namespace, session, role, text, at, batch_key, position)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `insert or ignore into messages (id, owner, namespace, session, role, text, at, batch_key, position, hidden)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           uuidv7(now),
           scope.owner,
           scope.namespace,
@@ -504,6 +565,7 @@ export class SqliteStore implements Store {
           message.at ?? new Date(now).toISOString(),
           batchKey,
           position,
+          hide[position] ? 1 : 0,
         );
       });
       return this.#all(
@@ -514,6 +576,21 @@ export class SqliteStore implements Store {
         batchKey,
       ).map(toMessage);
     });
+  }
+
+  async hidden(scope: Scope, messages: NewMessage[]): Promise<boolean[]> {
+    return messages.map(
+      ({ role, text, at }) =>
+        this.#get(
+          `select 1 as found from messages where owner = ? and namespace = ? and role = ? and text = ?
+           and hidden = 1 and at = coalesce(?, at) limit 1`,
+          scope.owner,
+          scope.namespace,
+          role,
+          text,
+          at ?? null,
+        ) !== undefined,
+    );
   }
 
   async searchMessages(scope: Scope, query: string, n: number): Promise<Message[]> {
@@ -530,28 +607,36 @@ export class SqliteStore implements Store {
     ).map(toMessage);
   }
 
-  async batch(scope: Scope, key: string): Promise<BatchResult | null> {
+  async batch(scope: Scope, key: string): Promise<SavedBatch | null> {
     const row = this.#get(
-      "select added, replaced, links from batches where owner = ? and namespace = ? and batch_key = ?",
+      "select added, replaced, links, digest, prompts from batches where owner = ? and namespace = ? and batch_key = ?",
       scope.owner,
       scope.namespace,
       key,
     );
     return row
-      ? { added: Number(row.added), replaced: Number(row.replaced), links: Number(row.links) }
+      ? {
+          added: Number(row.added),
+          replaced: Number(row.replaced),
+          links: Number(row.links),
+          digest: String(row.digest),
+          prompts: String(row.prompts),
+        }
       : null;
   }
 
-  async saveBatch(scope: Scope, key: string, result: BatchResult): Promise<void> {
+  async saveBatch(scope: Scope, key: string, result: SavedBatch): Promise<void> {
     this.#run(
-      `insert or replace into batches (owner, namespace, batch_key, added, replaced, links, created_at)
-       values (?, ?, ?, ?, ?, ?, ?)`,
+      `insert or replace into batches (owner, namespace, batch_key, added, replaced, links, digest, prompts, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       scope.owner,
       scope.namespace,
       key,
       result.added,
       result.replaced,
       result.links,
+      result.digest,
+      result.prompts,
       new Date(this.#now()).toISOString(),
     );
   }

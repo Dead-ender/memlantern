@@ -169,6 +169,68 @@ export function storeContract(
       expect((await store.searchMessages(mina, "Jaipur", 5)).map((m) => m.id)).toEqual([m2?.id]);
     });
 
+    test("messages of a forgotten fact are recognised when they come again", async () => {
+      const at = "2026-01-02T03:04:05.000Z";
+      const said = { role: "user", text: "I live in Jaipur", at };
+      const [m] = await store.addMessages({ ...mina, session: "s1" }, [said], "b1");
+      const a = await add(mina, "city", "lives in Jaipur", { sources: [m?.id ?? ""] });
+      expect(await store.hidden(mina, [said])).toEqual([false]);
+      await store.forgetFact(mina, a.id, "asked");
+      const later = { ...said, at: "2026-05-01T00:00:00.000Z" };
+      const { at: _, ...undated } = said;
+      const other = { ...said, role: "assistant" };
+      expect(await store.hidden(mina, [said, undated, later, other])).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]);
+    });
+
+    test("forgotten words are found, also in other sessions, but not once stored again", async () => {
+      const a = await add(mina, "city", "lives in Jaipur");
+      expect(await store.findForgotten(mina, "city", "lives in Jaipur")).toBeNull();
+      await store.forgetFact(mina, a.id, "asked");
+      expect(await store.findForgotten(mina, "City", "Lives in jaipur")).toMatchObject({
+        id: a.id,
+      });
+      await add(mina, "city", "lives in Jaipur");
+      expect(await store.findForgotten(mina, "city", "lives in Jaipur")).toBeNull();
+    });
+
+    test("sources can be added later, and are hidden if the fact is already forgotten", async () => {
+      const a = await add(mina, "city", "lives in Jaipur");
+      const [m1, m2] = await store.addMessages(
+        mina,
+        [
+          { role: "user", text: "Jaipur is home" },
+          { role: "user", text: "still in Jaipur" },
+        ],
+        "b1",
+      );
+      await store.addSources(mina, a.id, [m1?.id ?? ""]);
+      await store.addSources(mina, a.id, [m1?.id ?? ""]);
+      await store.forgetFact(mina, a.id, "asked");
+      expect((await store.searchMessages(mina, "Jaipur", 5)).map((m) => m.id)).toEqual([m2?.id]);
+      await store.addSources(mina, a.id, [m2?.id ?? ""]);
+      expect(await store.searchMessages(mina, "Jaipur", 5)).toEqual([]);
+    });
+
+    test("saidAt is the newest source, or the time of storing", async () => {
+      const said = (at: string) => ({ role: "user", text: "x", at });
+      const [m1, m2] = await store.addMessages(
+        mina,
+        [said("2023-01-01T00:00:00.000Z"), said("2023-05-01T00:00:00.000Z")],
+        "b1",
+      );
+      const a = await add(mina, "a", "b", { sources: [m2?.id ?? "", m1?.id ?? ""] });
+      const b = await add(mina, "c", "d");
+      expect(await store.saidAt(mina, [a.id, b.id])).toEqual({
+        [a.id]: "2023-05-01T00:00:00.000Z",
+        [b.id]: b.createdAt,
+      });
+    });
+
     test("owners and namespaces are isolated in every operation", async () => {
       const others: Scope[] = [
         { owner: "ravi", namespace: "home" },
@@ -180,7 +242,16 @@ export function storeContract(
       const b = await add(mina, "pet", "has a cat");
       await store.addLinks(mina, [{ from: a.id, to: b.id, label: "same person" }]);
       await store.addMessages(mina, [{ role: "user", text: "I live in Jaipur" }], "b1");
-      await store.saveBatch(mina, "b1", { added: 1, replaced: 0, links: 0 });
+      await store.saveBatch(mina, "b1", {
+        added: 1,
+        replaced: 0,
+        links: 0,
+        digest: "d",
+        prompts: "p",
+      });
+      const [said] = await store.addMessages(mina, [{ role: "user", text: "old secret" }], "b2");
+      const hiddenFact = await add(mina, "old", "secret", { sources: [said?.id ?? ""] });
+      await store.forgetFact(mina, hiddenFact.id, "asked");
       for (const other of others) {
         expect(await near(other, "city lives in Jaipur", 5, { includeReplaced: true })).toEqual([]);
         expect(await words(other, "Jaipur", 5, { includeReplaced: true })).toEqual([]);
@@ -188,6 +259,10 @@ export function storeContract(
         expect(await store.facts(other, [a.id], { includeAll: true })).toEqual([]);
         expect(await store.searchMessages(other, "Jaipur", 5)).toEqual([]);
         expect(await store.batch(other, "b1")).toBeNull();
+        expect(await store.hidden(other, [{ role: "user", text: "old secret" }])).toEqual([false]);
+        expect(await store.findForgotten(other, "old", "secret")).toBeNull();
+        expect(await store.saidAt(other, [a.id])).toEqual({});
+        await store.addSources(other, a.id, [said?.id ?? ""]);
         expect(await store.exportAll(other, { audit: true })).toEqual([]);
         expect(await store.links(other)).toEqual([]);
         expect(await store.forgetFact(other, a.id, "asked")).toBe(false);
@@ -259,8 +334,9 @@ export function storeContract(
 
     test("batches are remembered per scope", async () => {
       expect(await store.batch(mina, "k")).toBeNull();
-      await store.saveBatch(mina, "k", { added: 2, replaced: 1, links: 3 });
-      expect(await store.batch(mina, "k")).toEqual({ added: 2, replaced: 1, links: 3 });
+      const saved = { added: 2, replaced: 1, links: 3, digest: "abc", prompts: "facts@1" };
+      await store.saveBatch(mina, "k", saved);
+      expect(await store.batch(mina, "k")).toEqual(saved);
       expect(
         await store.addMessages(mina, [{ role: "user", text: "hello there" }], "k"),
       ).toHaveLength(1);
