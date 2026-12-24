@@ -431,8 +431,16 @@ export class SqliteStore implements Store {
               scope.owner,
               scope.namespace,
             ).map((row) => Number(row.num));
+      // The same words can be stored a second time as something outdated. They have to go as well.
+      const copies = this.#all(
+        `select num from facts where owner = ? and namespace = ? and state = 'replaced'
+         and same_key in (select same_key from facts where num in (select value from json_each(?)))`,
+        scope.owner,
+        scope.namespace,
+        JSON.stringify(nums),
+      ).map((row) => Number(row.num));
       const at = new Date(this.#now()).toISOString();
-      for (const num of nums) {
+      for (const num of new Set([...nums, ...copies])) {
         this.#setState(num, "forgotten");
         this.#run(
           `update facts set forgotten_at = coalesce(forgotten_at, ?), forgotten_why = coalesce(forgotten_why, ?)
@@ -638,6 +646,36 @@ export class SqliteStore implements Store {
           at ?? null,
         ) !== undefined,
     );
+  }
+
+  async heard(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Record<string, Message>> {
+    const { owner, namespace, session } = scope;
+    const rows = this.#all(
+      // Only the newest message counts, even if its words cannot be shown. An older one may say what was true
+      // before: a conversation that is added late is linked to the fact that is true now.
+      `select f.id as fact, m.id, m.session, m.role, m.text, m.at from json_each(?) s
+       join facts f on f.id = s.value
+       join fact_sources fs on fs.fact_num = f.num
+       join messages m on m.num = fs.message_num
+       where ${IN_SCOPE} and m.owner = ? and m.namespace = ? and (m.session is null or m.session = ?)
+         and m.hidden = 0
+         and not exists (
+           select 1 from fact_sources later join messages l on l.num = later.message_num
+           where later.fact_num = f.num and (l.at, l.num) > (m.at, m.num)
+         )
+         and not exists (
+           select 1 from fact_sources other join facts o on o.num = other.fact_num
+           where other.message_num = m.num
+             and (o.state = 'forgotten' or (o.state = 'replaced' and not ?))
+         )`,
+      JSON.stringify(ids),
+      ...inScope(scope),
+      owner,
+      namespace,
+      session ?? null,
+      opts?.includeReplaced ? 1 : 0,
+    );
+    return Object.fromEntries(rows.map((row) => [String(row.fact), toMessage(row)]));
   }
 
   async searchMessages(scope: Scope, query: string, n: number): Promise<Message[]> {

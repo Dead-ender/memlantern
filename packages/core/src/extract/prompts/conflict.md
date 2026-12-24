@@ -1,5 +1,5 @@
 ---
-version: 2
+version: 3
 ---
 You keep a memory of facts up to date. You get one new fact and a few stored notes that look similar.
 Decide how the new fact relates to them.
@@ -10,6 +10,10 @@ Decide how the new fact relates to them.
   the note says, such as a move, a new job, a birthday or a new date.
 - "independent": both can be true at the same time, or they are about different things or people.
 
+What happened stays true. A later event never replaces an earlier one: "printed the novel in May" does not replace
+"finished the novel in April", and "won a race in June" does not replace "won a race in March". Only a changed plan or a
+corrected date replaces an event.
+
 Look closely at names, numbers, dates and places: "has two cats" and "has three cats" are not the same.
 If you are not sure, choose "independent".
 
@@ -18,6 +22,10 @@ Examples:
 - New: "Omar: works in Paris". Note 1: "Omar: works in Lyon". Reply: {"verdict":"replaces","note":1}
 - New: "Omar: started at a school in May". Note 1: "Omar: likes tea". Note 2: "Omar: works at a bank".
   Reply: {"verdict":"replaces","note":2}
+- New: "Omar: sent his novel to a publisher in May". Note 1: "Omar: finished his first novel in April".
+  Reply: {"verdict":"independent","note":null}
+- New: "Omar: will fly to Rome on 9 May". Note 1: "Omar: will fly to Rome on 7 May".
+  Reply: {"verdict":"replaces","note":1}
 - New: "Omar: is employed in Lyon". Note 1: "Omar: works in Lyon". Reply: {"verdict":"same","note":1}
 - New: "Omar: likes jazz". Note 1: "Omar: likes rock music". Reply: {"verdict":"independent","note":null}
 - New: "Ines: works in Paris". Note 1: "Omar: works in Lyon". Reply: {"verdict":"independent","note":null}

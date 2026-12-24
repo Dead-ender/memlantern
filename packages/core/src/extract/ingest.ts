@@ -62,8 +62,10 @@ const BATCH_MESSAGES = 12;
 /** Keeps a part and its answer well inside a 16k context, also in scripts that need more tokens. */
 const BATCH_CHARS = 10_000;
 /** Messages from the previous part that are shown for context. */
-const CONTEXT_MESSAGES = 2;
+const CONTEXT_MESSAGES = 8;
 const CONTEXT_CHARS = 500;
+/** With more different dates in one part, the days around them are left out to keep the prompt short. */
+const MAX_CALENDARS = 3;
 const NEIGHBOURS = 3;
 /** Higher than for current facts: the text of forgotten facts goes to the model only if it is really close. */
 const FORGOTTEN_MIN = 0.65;
@@ -72,6 +74,10 @@ const MAX_FACTS = 50;
 const WORTH_ASKING_AGAIN = 40;
 const LOOK_AGAIN =
   "You listed no facts at all. Go through the messages once more, one by one, and list every fact a speaker tells about themselves or people they know. If there really is none, send the same answer again.";
+/** Messages. Smaller parts are not split again. */
+const WORTH_SPLITTING = 4;
+/** Characters. So much text without a single fact is probably a mistake of the model. */
+const MUST_HOLD_FACTS = 600;
 const MAX_LINK_NOTES = 30;
 const IGNORED_ROLES = new Set(["system", "developer", "tool", "function"]);
 
@@ -272,6 +278,9 @@ class Run {
       );
     }
     if (people.length === 0) return;
+    // Small models miscount days, so "last Saturday" is looked up instead of worked out.
+    const days = new Set(all.slice(start, end).flatMap(({ day }) => day ?? []));
+    if (days.size <= MAX_CALENDARS) for (const day of days) lines.push(calendar(day));
     const schema = factsSchema(people, end - start);
     let found = await this.#ask(PROMPTS.facts, lines.join("\n"), schema);
     // Small models sometimes answer "no facts" for a whole conversation. Asking the same again often gives the
@@ -284,6 +293,14 @@ class Run {
       ];
       found = (await this.#ask(PROMPTS.facts, lines.join("\n"), schema, reminder)) ?? found;
     }
+    // Unreadable, or nothing at all although much was said: small models do better with less at once.
+    const none = found?.messages.every(({ facts }) => facts.length === 0);
+    if (end - start >= WORTH_SPLITTING && (!found || (none && chars >= MUST_HOLD_FACTS))) {
+      const middle = start + Math.ceil((end - start) / 2);
+      await this.#part(all, start, middle);
+      await this.#part(all, middle, end);
+      return;
+    }
     if (!found) {
       this.#result.failedBatches++;
       return;
@@ -293,7 +310,14 @@ class Run {
       .filter(({ number }) => people.includes(number))
       // In the order they were said, so that later statements correct earlier ones.
       .sort((a, b) => a.number - b.number)
-      .flatMap(({ number, facts }) => facts.map((fact) => ({ ...fact, number })));
+      .flatMap(({ number, facts }) => {
+        const source = all[start + number - 1] as Said;
+        return facts.map((item) => ({
+          ...item,
+          subject: speaker(item.subject, source.role),
+          source,
+        }));
+      });
     const safe = items.filter(({ subject, fact }) => {
       try {
         assertSafeFact(subject, fact);
@@ -307,12 +331,12 @@ class Run {
       safe.map(({ subject, fact }) => factText({ subject, body: fact })),
       "document",
     );
-    const candidates = safe.map(({ subject, fact, kind, number }, i) => ({
+    const candidates = safe.map(({ subject, fact, kind, source }, i) => ({
       subject,
       body: fact,
       kind,
       vector: vectors[i] ?? new Float32Array(),
-      source: all[start + number - 1] as Said,
+      source,
     }));
 
     const fresh: { fact: Fact; vector: Float32Array }[] = [];
@@ -484,6 +508,19 @@ function timeOf(at: string | undefined) {
   return { day, at: `${day}T23:59:59.999Z`, notBefore: `${day}T00:00:00.000Z` };
 }
 
+const DAY_MS = 86_400_000;
+/** The week before and after a day, with weekdays. */
+function calendar(day: string): string {
+  const at = (offset: number) => {
+    const date = new Date(Date.parse(`${day}T00:00:00Z`) + offset * DAY_MS);
+    // Years beyond 9999 or before 0 have another format, and nobody talks about those.
+    const iso = date.toISOString().slice(0, 10);
+    return `${weekday(iso)} ${iso}`;
+  };
+  const list = (from: number) => Array.from({ length: 7 }, (_, i) => at(from + i)).join(", ");
+  return `Days before ${day}: ${list(-7)}. Days after: ${list(1)}.`;
+}
+
 const weekday = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
 
@@ -493,6 +530,10 @@ function containsWords(text: string, part: string): boolean {
   const all = new Set(words(text));
   return words(part).every((word) => all.has(word));
 }
+
+/** Models like to call every speaker "user". In a conversation between people with names that mixes them up. */
+const speaker = (subject: string, role: string) =>
+  subject.toLowerCase() === "user" && role.toLowerCase() !== "user" ? role : subject;
 
 const subjectOf = (fact: Fact | undefined) => fact?.subject.toLowerCase();
 
