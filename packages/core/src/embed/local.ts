@@ -21,7 +21,7 @@ export async function localEmbedder(model: string, modelsDir: string): Promise<E
       loading = undefined;
       const reason = error instanceof Error ? error.message : "unknown problem";
       throw new EmbedderError(
-        `Could not load the embedding model "${model}": ${reason}. It is downloaded the first time, which needs an internet connection.`,
+        `Could not load the embedding model "${model}": ${reason}. The first time, it is downloaded, which needs an internet connection. If it keeps failing, delete the folder ${modelsDir} and try again.`,
         { cause: error },
       );
     });
