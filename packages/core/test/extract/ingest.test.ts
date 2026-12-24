@@ -217,6 +217,34 @@ describe("learning facts", () => {
     });
     expect((await engine.export()).facts.map((f) => f.subject)).toEqual(["Wenda", "User"]);
   });
+  test("facts under the user's own name are filed under user", async () => {
+    facts(
+      fact("Rohan", "is the user", 1),
+      fact("rohan", "drives a van", 1),
+      fact("Farah", "is Rohan's wife", 2),
+    );
+    await engine.ingest({ messages: say("I'm Rohan, I drive a van", "Farah is my wife") });
+    expect((await engine.export()).facts.map((f) => `${f.subject}: ${f.body}`)).toEqual([
+      "user: is named Rohan",
+      "user: drives a van",
+      "Farah: is Rohan's wife",
+    ]);
+    facts(fact("user", "is called Mina", 1), fact("Mina", "likes plums", 2));
+    await engine.ingest({ messages: say("call me Mina", "plums are great") });
+    expect((await engine.export()).facts.at(-1)).toMatchObject({
+      subject: "user",
+      body: "likes plums",
+    });
+  });
+  test("a name that someone else mentions is not the user's", async () => {
+    facts(
+      fact("Wenda", "is called Wen", 1),
+      fact("Wen", "sings", 1),
+      fact("Mina", "is the user", 1),
+    );
+    await engine.ingest({ messages: [{ role: "Wenda", text: "I'm Wen, I sing" }] });
+    expect((await engine.export()).facts.map((f) => f.subject)).toEqual(["Wenda", "Wen", "Mina"]);
+  });
   test("independent facts are both kept", async () => {
     await engine.remember({ subject: "user", fact: "lives in Pune" });
     facts(fact("user", "lives with two cats", 1));

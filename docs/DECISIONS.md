@@ -50,3 +50,5 @@
 | 2026-12-24 | "I" and "my" in a question become "user" for the vector search              | Facts about the user are stored under "user". Without this, anyone's city was as good a match.                                             |
 | 2026-12-24 | Reranking stays off by default                                              | On practice data the right fact was in the first five without it. It takes 0.2 to 0.3 s and another download.                              |
 | 2026-12-24 | Forgetting also removes outdated copies with the same words                 | A question about the past could still show them.                                                                                           |
+| 2026-12-24 | Facts under the name of the user are filed under "user"                     | After "I am Rohan" the small model used the name, and "I quit my job" later found nothing to replace.                                      |
+| 2026-12-24 | recall shows the time of storing and hints at earlier versions              | With only the day, an agent could not tell which of two cities was newer. Practice tasks solved: 75% to 89%.                               |
