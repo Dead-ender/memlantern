@@ -85,7 +85,13 @@ server.registerTool(
       "Search the stored memories by meaning. Call this before answering anything that depends on earlier conversations.",
     inputSchema: {
       query: z.string().min(1),
-      limit: z.number().int().min(1).max(20).optional().describe("Default: 5."),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(process.env.EVAL_HARNESS ? 100 : 20)
+        .optional()
+        .describe("Default: 5."),
     },
   },
   async ({ query, limit = 5 }) =>
