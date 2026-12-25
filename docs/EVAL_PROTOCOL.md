@@ -53,7 +53,7 @@ judges the answer. `full-context` puts the whole conversation into the prompt. T
 learning such long conversations with an agent takes too many requests. The numbers cannot be compared with published LoCoMo
 scores.
 
-**C, agent tasks.** 12 invented tasks of 2 to 4 chats, for practice only. The last answer is checked for
+**C, agent tasks.** 70 invented tasks of 2 to 4 chats, for practice only. 58 of them cover the weak spots that the first final test showed. The last answer is checked for
 words that must and must not be in it. An answer that begins with "I don't know" is wrong, unless that is the right
 answer or the task was to forget something. `none` only plays the last chat, because nothing carries over. If `none` solves more than 30%, the tasks give too much
 away. At temperature 0 a local model often repeats itself, so a small spread between repeats says little.

@@ -12,6 +12,8 @@ export type Recalled = Fact & {
   score: number;
   /** The words the fact was learned from, if it came from a conversation and they are still right. */
   heard?: { role: string; text: string; at: string };
+  /** What the fact that it replaced said, unless that was forgotten. */
+  before?: string;
 };
 
 export type RetrieveOptions = {
@@ -82,23 +84,41 @@ export async function retrieve(
     0,
     limit,
   );
-  const heard = await store.heard(
-    scope,
-    best.map((fact) => fact.id),
-    searchOptions,
+  const [heard, replaced] = await Promise.all([
+    store.heard(
+      scope,
+      best.map((fact) => fact.id),
+      searchOptions,
+    ),
+    store.facts(
+      scope,
+      best.flatMap((fact) => fact.replaces ?? []),
+      { includeAll: true },
+    ),
+  ]);
+  const earlier = new Map(
+    replaced.filter((fact) => fact.state === "replaced").map((fact) => [fact.id, fact.body]),
   );
   return best.map((fact) => {
     const message = heard[fact.id];
-    if (!message) return fact;
-    const { role, text, at } = message;
-    return { ...fact, heard: { role, text: shorten(text), at } };
+    const before = fact.replaces === null ? undefined : earlier.get(fact.replaces);
+    return {
+      ...fact,
+      ...(message
+        ? {
+            heard: { role: message.role, text: shorten(message.text, HEARD_CHARS), at: message.at },
+          }
+        : {}),
+      ...(before === undefined ? {} : { before: shorten(before, BEFORE_CHARS) }),
+    };
   });
 }
 
 const HEARD_CHARS = 500;
-const shorten = (text: string) => {
+const BEFORE_CHARS = 200;
+const shorten = (text: string, max: number) => {
   const chars = [...text];
-  return chars.length > HEARD_CHARS ? `${chars.slice(0, HEARD_CHARS).join("")}…` : text;
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
 };
 
 async function rerank(
