@@ -209,9 +209,13 @@ describe("report", () => {
     expect(text).toContain("**recallkit did not run to the end:** why");
     expect(text).toContain("| recallkit | 1 | 1 | 100% |");
   });
-  test("prompts that were cut off are named in every suite", () => {
+  test("prompts over the limit are named in every suite, without claiming that they were cut", () => {
     const usage = { requests: 1, cached: 0, promptTokens: 9, completionTokens: 0, overflows: 1 };
-    expect(report(meta, [row({ usage })], { complete: true })).toContain("1 rows had prompts");
+    const text = report(meta, [row({ usage })], { complete: true });
+    expect(text).toContain("1 rows had prompts longer than the limit set for the model");
+    expect(text).toContain(
+      "Some model servers drop the start of such a prompt, others read all of it",
+    );
     expect(report(meta, [row({})], { complete: true })).not.toContain("rows had prompts");
   });
   test("a run during which the code was edited says so", () => {
