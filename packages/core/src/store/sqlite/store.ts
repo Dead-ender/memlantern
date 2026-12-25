@@ -18,6 +18,7 @@ import type {
   NewFact,
   NewLink,
   NewMessage,
+  Quote,
   Ranked,
   SavedBatch,
   SearchOptions,
@@ -64,6 +65,12 @@ function toFact(row: Row): Fact {
     forgottenWhy: text("forgotten_why"),
   };
 }
+
+/** Messages that may be quoted: nothing forgotten, and nothing replaced unless it is asked for. */
+const QUOTABLE = `f.hidden = 0 and f.quiet = 0 and (? or not exists (
+  select 1 from fact_sources src join facts o on o.num = src.fact_num
+  where src.message_num = f.num and o.state = 'replaced'
+))`;
 
 function toMessage(row: Row): Message {
   return {
@@ -139,6 +146,7 @@ export class SqliteStore implements Store {
     if (!meta) {
       if (!saved) throw new StoreError("This is not a recallkit database");
       this.#dim = Number(JSON.parse(String(saved.value))[1]);
+      this.#makeMessageVectors();
       return;
     }
     const { embedModel, embedDim } = meta;
@@ -155,6 +163,14 @@ export class SqliteStore implements Store {
         `This database was made with the embedding model "${model}" (${dim} numbers per fact), but the current one is "${embedModel}" (${embedDim}). Switch back to the first model, or export the facts and re-embed them into a new database.`,
       );
     }
+    this.#makeMessageVectors();
+  }
+
+  /** Not in the numbered files, because only here the length of the vectors is known. */
+  #makeMessageVectors(): void {
+    this.#db.exec(`create virtual table if not exists message_vectors using vec0(
+      num integer primary key, scope text partition key, session text,
+      embedding float[${Math.trunc(this.#dim)}] distance_metric=cosine)`);
   }
 
   #transaction<T>(work: () => T): T {
@@ -428,29 +444,77 @@ export class SqliteStore implements Store {
     const bytes = this.#bytes(vector);
     const old = await this.findFact(scope, id);
     return this.#transaction(() => {
-      if (!old || !this.#forget(scope, id, why, "current")) return null;
+      const gone = old ? this.#forget(scope, id, why, "current") : [];
+      if (!old || gone.length === 0) return null;
       const { subject, kind, session } = old;
       const { owner, namespace } = scope;
       const home = session === null ? { owner, namespace } : { owner, namespace, session };
       const part: NewFact = { subject, body: keep, kind, origin: "stated" };
-      return this.#same(home, subject, keep) ?? this.#insert(home, session, part, null, bytes);
+      const kept =
+        this.#same(home, subject, keep) ?? this.#insert(home, session, part, null, bytes);
+      this.#quiet(scope, gone);
+      return kept;
     });
   }
 
   async forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean> {
-    return this.#transaction(() => this.#forget(scope, id, why));
+    return this.#transaction(() => {
+      const gone = this.#forget(scope, id, why);
+      this.#quiet(scope, gone);
+      return gone.length > 0;
+    });
   }
 
-  /** With `only`, facts in another state are left alone. */
-  #forget(scope: Scope, id: string, why: ForgetReason, only?: FactState): boolean {
+  /** Marks messages with a word that only these forgotten facts use, or with all that one of them says. */
+  #quiet(scope: Scope, nums: number[]): void {
+    const { owner, namespace } = scope;
+    const facts = this.#all(
+      `select subject, body from facts where owner = ? and namespace = ?
+         and num in (select value from json_each(?))`,
+      owner,
+      namespace,
+      JSON.stringify(nums),
+    );
+    for (const { body } of facts) {
+      const all = searchTerms(String(body));
+      if (all.length === 0) continue;
+      this.#run(
+        `update messages set quiet = 1 where owner = ? and namespace = ? and quiet = 0
+           and num in (select rowid from messages_fts where messages_fts match ?)`,
+        owner,
+        namespace,
+        all.map((term) => `"${term}"`).join(" AND "),
+      );
+    }
+    for (const term of new Set(facts.flatMap((f) => searchTerms(`${f.subject} ${f.body}`)))) {
+      const match = `"${term}"`;
+      this.#run(
+        `update messages set quiet = 1 where owner = ? and namespace = ? and quiet = 0
+           and num in (select rowid from messages_fts where messages_fts match ?)
+           and not exists (
+             select 1 from facts_fts join facts f on f.num = facts_fts.rowid
+             where facts_fts match ? and f.owner = ? and f.namespace = ? and f.state = 'current'
+           )`,
+        owner,
+        namespace,
+        match,
+        match,
+        owner,
+        namespace,
+      );
+    }
+  }
+
+  /** Returns the facts that are forgotten now. With `only`, facts in another state are left alone. */
+  #forget(scope: Scope, id: string, why: ForgetReason, only?: FactState): number[] {
     const target = this.#get(
       "select num, state from facts where id = ? and owner = ? and namespace = ?",
       id,
       scope.owner,
       scope.namespace,
     );
-    if (!target || target.state === "forgotten") return false;
-    if (only !== undefined && target.state !== only) return false;
+    if (!target || target.state === "forgotten") return [];
+    if (only !== undefined && target.state !== only) return [];
     const nums =
       why === "wrong"
         ? [Number(target.num)]
@@ -474,7 +538,8 @@ export class SqliteStore implements Store {
       JSON.stringify(nums),
     ).map((row) => Number(row.num));
     const at = new Date(this.#now()).toISOString();
-    for (const num of new Set([...nums, ...copies])) {
+    const gone = [...new Set([...nums, ...copies])];
+    for (const num of gone) {
       this.#setState(num, "forgotten");
       this.#run(
         `update facts set forgotten_at = coalesce(forgotten_at, ?), forgotten_why = coalesce(forgotten_why, ?)
@@ -485,7 +550,17 @@ export class SqliteStore implements Store {
       );
       this.#hideSources(scope, num);
     }
-    return true;
+    return gone;
+  }
+
+  /** Deleting a vector only marks its slot as free, so it is overwritten first. */
+  #wipeVector(table: "vectors" | "message_vectors", num: bigint): void {
+    this.#run(
+      `update ${table} set embedding = ? where num = ?`,
+      new Uint8Array(this.#dim * 4),
+      num,
+    );
+    this.#run(`delete from ${table} where num = ?`, num);
   }
 
   async purge(scope: Scope): Promise<number> {
@@ -496,19 +571,19 @@ export class SqliteStore implements Store {
         owner,
         namespace,
       ).map((row) => BigInt(Number(row.num)));
+      const heard = this.#all(
+        "select num from messages where owner = ? and namespace = ? and hidden = 1",
+        owner,
+        namespace,
+      ).map((row) => BigInt(Number(row.num)));
+      for (const num of heard) this.#wipeVector("message_vectors", num);
       this.#run(
         "delete from messages where owner = ? and namespace = ? and hidden = 1",
         owner,
         namespace,
       );
       for (const num of nums) {
-        // Deleting a vector only marks its slot as free, so overwrite it first.
-        this.#run(
-          "update vectors set embedding = ? where num = ?",
-          new Uint8Array(this.#dim * 4),
-          num,
-        );
-        this.#run("delete from vectors where num = ?", num);
+        this.#wipeVector("vectors", num);
         this.#run("delete from facts where num = ?", num);
       }
       return nums.length;
@@ -724,6 +799,102 @@ export class SqliteStore implements Store {
       ...inScope(scope),
       n,
     ).map(toMessage);
+  }
+
+  async indexMessages(scope: Scope, ids: string[], vectors: Float32Array[]): Promise<void> {
+    const bytes = vectors.map((vector) => this.#bytes(vector));
+    this.#transaction(() => {
+      for (const [i, id] of ids.entries()) {
+        const row = this.#get(
+          `select num, session from messages where owner = ? and namespace = ? and id = ?
+             and num not in (select num from message_vectors where scope = ?)`,
+          scope.owner,
+          scope.namespace,
+          id,
+          partition(scope),
+        );
+        const vector = bytes[i];
+        if (!row || !vector) continue;
+        this.#run(
+          "insert into message_vectors (num, scope, session, embedding) values (?, ?, ?, ?)",
+          BigInt(Number(row.num)),
+          partition(scope),
+          row.session === null ? "" : String(row.session),
+          vector,
+        );
+      }
+    });
+  }
+
+  async messagesByWords(
+    scope: Scope,
+    query: string,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]> {
+    const match = ftsQuery(query);
+    if (!match) return [];
+    return this.#all(
+      `select f.id, -bm25(messages_fts) as score from messages_fts
+       join messages f on f.num = messages_fts.rowid
+       where messages_fts match ? and ${IN_SCOPE} and ${QUOTABLE}
+       order by bm25(messages_fts), f.num limit ?`,
+      match,
+      ...inScope(scope),
+      opts?.includeReplaced ? 1 : 0,
+      n,
+    ).map((row) => ({ id: String(row.id), score: Number(row.score) }));
+  }
+
+  async messagesByMeaning(
+    scope: Scope,
+    vector: Float32Array,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]> {
+    const bytes = this.#bytes(vector);
+    const sessions = scope.session === undefined ? [""] : ["", scope.session];
+    // The vectors do not know which messages may be quoted, so some more are fetched.
+    const near = sessions.flatMap((session) =>
+      this.#all(
+        "select num, distance from message_vectors where embedding match ? and k = ? and scope = ? and session = ?",
+        bytes,
+        BigInt(2 * n),
+        partition(scope),
+        session,
+      ),
+    );
+    return this.#all(
+      `select f.id, 1 - (v.value ->> 'distance') as score from json_each(?) v
+       join messages f on f.num = v.value ->> 'num'
+       where ${IN_SCOPE} and ${QUOTABLE} order by score desc, f.num limit ?`,
+      JSON.stringify(near),
+      ...inScope(scope),
+      opts?.includeReplaced ? 1 : 0,
+      n,
+    ).map((row) => ({ id: String(row.id), score: Number(row.score) }));
+  }
+
+  async quotes(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Quote[]> {
+    const replaced = opts?.includeReplaced ? 1 : 0;
+    const one = (where: string, ...values: SQLInputValue[]) =>
+      this.#get(
+        `select f.id, f.session, f.role, f.text, f.at, f.batch_key, f.position from messages f
+         where ${IN_SCOPE} and ${where} and ${QUOTABLE}`,
+        ...inScope(scope),
+        ...values,
+        replaced,
+      );
+    return [...new Set(ids)].flatMap((id) => {
+      const row = one("f.id = ?", id);
+      if (!row) return [];
+      const reply = one(
+        "f.batch_key = ? and f.position = ?",
+        String(row.batch_key),
+        Number(row.position) + 1,
+      );
+      return [{ message: toMessage(row), ...(reply ? { reply: toMessage(reply) } : {}) }];
+    });
   }
 
   async batch(scope: Scope, key: string): Promise<SavedBatch | null> {

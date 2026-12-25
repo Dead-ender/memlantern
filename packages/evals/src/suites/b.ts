@@ -204,13 +204,14 @@ function job(c: Conversation, system: System | string, context: Context): Job {
         const client = await system.open(context.space(), { harness: true });
         close = () => client.close();
         try {
-          for (const talk of c.talks) await write(client, talk, model);
+          for (const talk of c.talks)
+            if (talk.messages.length > 0) await write(client, talk, model);
         } catch (error) {
           await close();
           throw error;
         }
         notes = async (question) =>
-          (await search(client, question, { limit: TOP, past: true }, model))
+          (await search(client, question, { limit: TOP, past: true, whole: true }, model))
             // No dates: the systems give the day of storing, which is not when it was said.
             .map((hit) => hit.text)
             .join("\n");

@@ -76,7 +76,7 @@ function isolation(system: System, context: Context): Job {
               const hits = await system.search(
                 client,
                 query,
-                { limit: 20, past: true },
+                { limit: 20, past: true, whole: true },
                 context.model,
               );
               if (hits.some((hit) => hit.text.includes(mark))) own++;

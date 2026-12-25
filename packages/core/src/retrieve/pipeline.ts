@@ -1,11 +1,12 @@
 import type { Embedder } from "../embed/types.ts";
 import type { Reranker } from "../rerank/types.ts";
 import type { Store } from "../store/types.ts";
-import { withSpan } from "../telemetry.ts";
 import type { Fact, Scope } from "../types.ts";
 import { connect } from "./connect.ts";
 import { fuse } from "./fuse.ts";
 import { aboutTheUser } from "./person.ts";
+import { rerank } from "./rerank.ts";
+import { SAID_CHARS, shorten } from "./shorten.ts";
 
 export type Retriever = "vector" | "keyword" | "links";
 export type Recalled = Fact & {
@@ -78,7 +79,11 @@ export async function retrieve(
     const fact = facts.get(id);
     return fact && fact.state !== "forgotten" ? [{ ...fact, foundBy, score }] : [];
   });
-  const ranked = reranker ? await rerank(reranker, meaning, found, options.onWarning) : found;
+  const ranked = reranker
+    ? (await rerank(reranker, meaning, found, factText, options.onWarning)).map(
+        ({ item, score }) => (score === undefined ? item : { ...item, score }),
+      )
+    : found;
   const best = retrievers.includes("links")
     ? await connect(store, scope, ranked, limit)
     : ranked.slice(0, limit);
@@ -104,7 +109,7 @@ export async function retrieve(
       ...fact,
       ...(message
         ? {
-            heard: { role: message.role, text: shorten(message.text, HEARD_CHARS), at: message.at },
+            heard: { role: message.role, text: shorten(message.text, SAID_CHARS), at: message.at },
           }
         : {}),
       ...(before === undefined ? {} : { before: shorten(before, BEFORE_CHARS) }),
@@ -112,34 +117,4 @@ export async function retrieve(
   });
 }
 
-const HEARD_CHARS = 500;
 const BEFORE_CHARS = 200;
-const shorten = (text: string, max: number) => {
-  const chars = [...text];
-  return chars.length > max ? `${chars.slice(0, max).join("")}…` : text;
-};
-
-async function rerank(
-  reranker: Reranker,
-  query: string,
-  found: Recalled[],
-  onWarning: (message: string) => void,
-): Promise<Recalled[]> {
-  if (found.length < 2) return found;
-  try {
-    const scores = await withSpan("rerank", { count: found.length }, () =>
-      reranker.score(query, found.map(factText)),
-    );
-    if (scores.length !== found.length || !scores.every(Number.isFinite)) {
-      throw new Error("wrong number of scores");
-    }
-    return found
-      .map((fact, i) => ({ ...fact, score: scores[i] as number }))
-      .sort((a, b) => b.score - a.score);
-  } catch (error) {
-    onWarning(
-      `Reranking failed (${error instanceof Error ? error.name : "Error"}); using the fused order`,
-    );
-    return found;
-  }
-}

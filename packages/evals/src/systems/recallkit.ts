@@ -11,6 +11,12 @@ import type { Space, System } from "./types.ts";
 // From source, not from dist: dist may be in use by the person running the evals.
 const cli = fileURLToPath(new URL("../../../server/src/cli.ts", import.meta.url));
 
+const Said = z.object({
+  by: z.string(),
+  on: z.string(),
+  text: z.string(),
+  dates: z.array(z.string()).optional(),
+});
 const Recall = z.object({
   facts: z.array(
     z.object({
@@ -18,10 +24,14 @@ const Recall = z.object({
       fact: z.string(),
       state: z.string(),
       before: z.string().optional(),
-      said: z.object({ by: z.string(), on: z.string(), text: z.string() }).optional(),
+      said: Said.optional(),
     }),
   ),
+  quotes: z.array(Said).optional(),
 });
+
+const spoken = ({ by, on, text, dates }: z.infer<typeof Said>) =>
+  `${by} said on ${on}: "${text}"${dates ? ` [${dates.join("; ")}]` : ""}`;
 
 const settings = (space: Space): Record<string, string> => ({
   RECALLKIT_DB: join(space.dir, "memory.db"),
@@ -61,7 +71,7 @@ export const recallkit: System = {
       messages: messages.map(({ role, name, text }) => ({ role: name ?? role, text, at: date })),
     });
   },
-  async search(client, query, { limit, past }) {
+  async search(client, query, { limit, past, whole }) {
     const { data } = await mustCall(client, "recall", {
       query,
       limit,
@@ -69,14 +79,17 @@ export const recallkit: System = {
     });
     // As the agent sees it: words that several facts share are shown once.
     const shown = new Set<string>();
-    return Recall.parse(data).facts.map(({ subject, fact, state, before, said }) => {
+    const { facts, quotes } = Recall.parse(data);
+    const hits = facts.map(({ subject, fact, state, before, said }) => {
       const old = state === "replaced" ? " (replaced, no longer true)" : "";
       const earlier = before === undefined ? "" : ` (before: ${before})`;
-      const words = said ? ` (${said.by} said on ${said.on}: "${said.text}")` : "";
+      const words = said ? ` (${spoken(said)})` : "";
       const text = `${subject}: ${fact}${old}${earlier}${shown.has(words) ? "" : words}`;
       shown.add(words);
       return { text };
     });
+    if (whole) hits.push(...(quotes ?? []).map((said) => ({ text: spoken(said) })));
+    return hits;
   },
   async storeRaw(client, fact, subject = "user") {
     return !(await callTool(client, "remember", { subject, fact })).error;

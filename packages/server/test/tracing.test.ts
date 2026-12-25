@@ -97,6 +97,7 @@ test("steps arrive with their order and duration, and without a word of the user
     "embed",
     "embed",
     "embed",
+    "quotes",
     "recall",
     "remember",
     "remember",

@@ -21,7 +21,8 @@ export type Said = { role: "user" | "assistant"; name?: string; text: string };
 export type Talk = { date: string; messages: Said[] };
 
 export type Hit = { text: string };
-export type SearchOptions = { limit: number; past?: boolean };
+/** `whole`: all that an agent would see, also what the system adds to its `limit` best results. */
+export type SearchOptions = { limit: number; past?: boolean; whole?: boolean };
 
 export type System = {
   id: string;
