@@ -26,7 +26,7 @@ test.each([
   "मेरा घर कहाँ है",
 ])("stays the same: %s", (query) => expect(aboutTheUser(query)).toBe(query));
 
-test("the vectors get the question about the user, a reranker gets it as it was asked", async () => {
+test("the vectors and the reranker get the question about the user, as the facts are written", async () => {
   const embedder = fakeEmbedder();
   const store = new SqliteStore(":memory:");
   await store.open({ embedModel: embedder.id, embedDim: embedder.dim });
@@ -43,6 +43,6 @@ test("the vectors get the question about the user, a reranker gets it as it was 
   const facts = await engine.recall({ query: "Where do I live?" });
   expect(facts).toHaveLength(2);
   expect(embedder.calls.at(-1)).toBe("Where do user live?");
-  expect(asked).toEqual(["Where do I live?"]);
+  expect(asked).toEqual(["Where do user live?"]);
   await engine.close();
 });
