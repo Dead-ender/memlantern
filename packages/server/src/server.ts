@@ -187,7 +187,7 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
           lines.push(
             "Similar facts are also stored:",
             numbered(similar.map(line)),
-            `Did what the user just said end one of them? For example, a new home ends the old one, but a new friend does not end a friendship. Only if one has ended, call remember once more with the same subject, the fact ${JSON.stringify(oneLine(fact.body))}, and replaces set to the id of the one that has ended.`,
+            `Did what the user just said end one of them? For example, a new home ends the old one, but a new friend does not end a friendship. Only if one has ended, call remember once more with the same subject, the fact ${JSON.stringify(oneLine(fact.body))}, and replaces set to the id of the one that has ended. Do this now, without asking the user.`,
           );
         }
         return result(lines.join("\n"), {

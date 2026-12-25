@@ -105,6 +105,8 @@ describe("tools", () => {
     const result = await call("remember", { subject: "user", fact: "lives in Pune" });
     expect(data(result).similar[0].id).toBe(old.id);
     expect(text(result)).toMatch(/end one of them\?.*the fact "lives in Pune", and replaces/);
+    // Asked "should I remove the old city?", the user had already left, and both cities stayed.
+    expect(text(result)).toMatch(/Do this now, without asking the user/);
     // With a call ready to copy, a small model replaced "speaks Polish" with "speaks Greek".
     expect(text(result)).not.toContain('"replaces"');
     const again = await call("remember", {
