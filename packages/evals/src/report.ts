@@ -140,7 +140,7 @@ function suiteB(rows: Row[]): string {
         "Token F1",
         "Adversarial correct",
         "Errors",
-        "Cut-off prompts",
+        "Prompts over the limit",
       ],
       groups(rows, label).map(([name, own]) => {
         const asked = own.filter((row) => row.category !== "adversarial");
@@ -345,7 +345,7 @@ export function report(
     if (cut.length > 0) {
       const names = [...new Set(cut.map(label))].join(", ");
       parts.push(
-        `**${cut.length} rows had prompts longer than the model can read** (${names}). The model server silently drops the start of such a prompt.`,
+        `**${cut.length} rows had prompts longer than the limit set for the model** (${names}). Some model servers drop the start of such a prompt, others read all of it: check yours before you use these rows.`,
       );
     }
     for (const row of absent)

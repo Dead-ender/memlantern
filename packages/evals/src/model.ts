@@ -21,7 +21,7 @@ export type Usage = {
   cached: number;
   promptTokens: number;
   completionTokens: number;
-  /** Prompts that filled the model's window, so that part of them was probably cut off. */
+  /** Prompts that filled the window set for the model. Some servers cut them, others read all of it. */
   overflows: number;
 };
 const noUsage = (): Usage => ({
