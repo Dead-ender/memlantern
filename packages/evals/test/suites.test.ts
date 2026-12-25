@@ -30,7 +30,7 @@ describe("datasets", () => {
       nothing: 1,
       noise: 2,
     });
-    expect(count(agentTasks, (t) => t.split)).toEqual({ dev: 12 });
+    expect(count(agentTasks, (t) => t.split)).toEqual({ dev: 70 });
     expect(count(secretCases, (c) => `${c.split} ${c.secret}`)).toMatchObject({
       "test true": 40,
       "test false": 40,

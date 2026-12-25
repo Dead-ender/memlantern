@@ -17,6 +17,7 @@ const Recall = z.object({
       subject: z.string(),
       fact: z.string(),
       state: z.string(),
+      before: z.string().optional(),
       said: z.object({ by: z.string(), on: z.string(), text: z.string() }).optional(),
     }),
   ),
@@ -68,10 +69,11 @@ export const recallkit: System = {
     });
     // As the agent sees it: words that several facts share are shown once.
     const shown = new Set<string>();
-    return Recall.parse(data).facts.map(({ subject, fact, state, said }) => {
+    return Recall.parse(data).facts.map(({ subject, fact, state, before, said }) => {
       const old = state === "replaced" ? " (replaced, no longer true)" : "";
+      const earlier = before === undefined ? "" : ` (before: ${before})`;
       const words = said ? ` (${said.by} said on ${said.on}: "${said.text}")` : "";
-      const text = `${subject}: ${fact}${old}${shown.has(words) ? "" : words}`;
+      const text = `${subject}: ${fact}${old}${earlier}${shown.has(words) ? "" : words}`;
       shown.add(words);
       return { text };
     });
