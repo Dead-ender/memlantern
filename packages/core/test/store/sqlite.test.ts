@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import * as sqliteVec from "sqlite-vec";
 import { afterAll, afterEach, beforeEach, expect, test } from "vitest";
 import { StoreError, safeMessage } from "../../src/errors.ts";
 import { LlmState } from "../../src/llm/state.ts";
@@ -35,7 +36,7 @@ storeContract(
 
 test("every statement on user data filters by owner and namespace, or by a row already checked", () => {
   const data = [...seen].filter((sql) =>
-    /\b(facts|links|messages|batches|fact_sources|vectors)\b/.test(sql),
+    /\b(facts|links|messages|batches|fact_sources|vectors|message_vectors)\b/.test(sql),
   );
   expect(data.length).toBeGreaterThan(15);
   const unsafe = data.filter((sql) => {
@@ -115,8 +116,57 @@ test("a database from a newer version is refused", async () => {
   store = new SqliteStore(file);
   await expect(store.open(META)).rejects.toThrow(/newer version/);
   const back = new DatabaseSync(file);
-  back.exec("pragma user_version = 1");
+  back.exec("pragma user_version = 2");
   back.close();
+});
+
+test("a database from before the quotes is brought up to date and keeps everything", async () => {
+  const tea = await add("likes tea");
+  await store.addMessages(mina, [{ role: "user", text: "tea please" }], "b");
+  await store.close();
+  const db = new DatabaseSync(file, { allowExtension: true });
+  sqliteVec.load(db);
+  db.exec(
+    "drop table message_vectors; alter table messages drop column quiet; pragma user_version = 1",
+  );
+  db.close();
+  store = new SqliteStore(file);
+  await store.open(META);
+  expect((await store.exportAll(mina)).map((f) => f.id)).toContain(tea.id);
+  const [found] = await store.messagesByWords(mina, "tea", 5);
+  expect((await store.quotes(mina, [found?.id ?? ""])).map((q) => q.message.text)).toEqual([
+    "tea please",
+  ]);
+  const [v] = await embedder.embed(["tea please"], "document");
+  expect(await store.messagesByMeaning(mina, v as Float32Array, 5)).toEqual([]);
+  await store.indexMessages(mina, [found?.id ?? ""], [v as Float32Array]);
+  expect(await store.messagesByMeaning(mina, v as Float32Array, 5)).toHaveLength(1);
+});
+
+test("purge also removes the vectors of the messages from the disk", async () => {
+  const [v] = await embedder.embed(["a very odd vector"], "document");
+  const vector = Float32Array.from(v as Float32Array, (x, i) => x + (i + 1) / 777);
+  const [m] = await store.addMessages(mina, [{ role: "user", text: "odd" }], "b");
+  await store.indexMessages(mina, [m?.id ?? ""], [vector]);
+  const old = await store.addFact(
+    mina,
+    {
+      subject: "user",
+      body: "is odd",
+      kind: "attribute",
+      origin: "stated",
+      sources: [m?.id ?? ""],
+    },
+    v as Float32Array,
+  );
+  const onDisk = () => readFileSync(file).includes(Buffer.from(vector.buffer));
+  await store.forgetFact(mina, old.id, "asked");
+  await store.close();
+  expect(onDisk()).toBe(true);
+  await store.open(META);
+  await store.purge(mina);
+  expect(await store.messagesByMeaning(mina, vector, 5)).toEqual([]);
+  expect(onDisk()).toBe(false);
 });
 
 test("two connections can write at the same time, and only one correction wins", async () => {

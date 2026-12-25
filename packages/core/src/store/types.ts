@@ -10,6 +10,8 @@ export type NewFact = {
 };
 export type NewLink = { from: string; to: string; label: string };
 export type NewMessage = { role: string; text: string; at?: string };
+/** What somebody said in a conversation, and the message after it, which often holds the answer. */
+export type Quote = { message: Message; reply?: Message };
 export type Ranked = { id: string; score: number };
 export type BatchResult = { added: number; replaced: number; links: number };
 /** `digest` identifies the messages of the batch, `prompts` the prompt versions used on them. */
@@ -100,6 +102,23 @@ export interface Store {
    */
   hidden(scope: Scope, messages: NewMessage[]): Promise<boolean[]>;
   searchMessages(scope: Scope, query: string, n: number): Promise<Message[]>;
+  /** Lets messages be found by meaning. Messages that have a vector already keep it. */
+  indexMessages(scope: Scope, ids: string[], vectors: Float32Array[]): Promise<void>;
+  /**
+   * Messages for `recall`, best first. Stricter than `searchMessages`: left out are messages that a replaced
+   * fact came from, unless `includeReplaced` is set, and messages that mention something forgotten. To tell
+   * those, `forgetFact` and `forgetPart` mark every message with a word of the forgotten fact that no current
+   * fact uses, or with all words of it.
+   */
+  messagesByWords(scope: Scope, query: string, n: number, opts?: SearchOptions): Promise<Ranked[]>;
+  messagesByMeaning(
+    scope: Scope,
+    vector: Float32Array,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]>;
+  /** These messages in the order of `ids`, with their replies. The same ones are left out. */
+  quotes(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Quote[]>;
   batch(scope: Scope, key: string): Promise<SavedBatch | null>;
   saveBatch(scope: Scope, key: string, batch: SavedBatch): Promise<void>;
   exportAll(scope: Scope, opts?: ExportOptions): Promise<Fact[]>;

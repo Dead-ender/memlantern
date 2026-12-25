@@ -484,7 +484,23 @@ describe("safety", () => {
     facts(fact("wifi password", "Tiger@99", 1), fact("user", "likes tea", 1));
     await engine.ingest({ messages: say("tea and Tiger") });
     expect(await bodies()).toEqual(["likes tea"]);
-    expect(embedder.calls.join()).not.toContain("Tiger");
+    expect(embedder.calls.join()).not.toContain("Tiger@99");
+  });
+  test("messages are found by meaning, but none that holds a credential", async () => {
+    facts();
+    await engine.ingest({ messages: say("tea is ready", "my password is Mango42tree") });
+    const scope = { owner: "o", namespace: "n" };
+    const [v] = await embedder.embed(["tea is ready"], "query");
+    const found = await store.messagesByMeaning(scope, v as Float32Array, 9);
+    expect(
+      (
+        await store.quotes(
+          scope,
+          found.map((f) => f.id),
+        )
+      ).map((q) => q.message.text),
+    ).toEqual(["tea is ready"]);
+    expect(embedder.calls.join()).not.toContain("Mango42tree");
   });
   test("system and tool messages are ignored", async () => {
     const messages = [

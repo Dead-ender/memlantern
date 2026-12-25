@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { loadConfig } from "../src/config.ts";
 import { Engine, type EngineOptions, openEngine } from "../src/engine.ts";
 import { CredentialRefusedError, FactNotFoundError, InvalidInputError } from "../src/errors.ts";
@@ -202,6 +202,87 @@ describe("recall", () => {
     for (const reranker of [broken, short]) {
       expect(await make({ reranker }).recall({ query: "tea" })).toHaveLength(1);
     }
+  });
+});
+
+describe("quotes", () => {
+  const scope = { owner: "local", namespace: "default" };
+  const say = (key: string, ...texts: string[]) =>
+    store.addMessages(
+      scope,
+      texts.map((text) => ({ role: "user", text })),
+      key,
+    );
+  const spoken = (quotes: { message: { text: string }; reply?: { text: string } }[]) =>
+    quotes.map((q) => [q.message.text, q.reply?.text]);
+
+  test("are five at most, and the reranker puts the best first", async () => {
+    for (let i = 0; i < 9; i++) await say(`k${i}`, `tea number ${"x".repeat(i + 1)}`);
+    const longest: Reranker = { score: async (_, docs) => docs.map((d) => d.length) };
+    const found = await make({ reranker: longest }).quotes({ query: "tea" });
+    expect(found).toHaveLength(5);
+    expect(found[0]?.message.text).toBe("tea number xxxxxxxxx");
+  });
+  test("up to twenty can be asked for, and the reranker reads no more than that", async () => {
+    for (let i = 0; i < 30; i++) await say(`k${i}`, `tea number ${i}`);
+    let read = 0;
+    const score = async (_: string, docs: string[]) => {
+      read = docs.length;
+      return docs.map(() => 0);
+    };
+    const found = await make({ reranker: { score } }).quotes({ query: "tea", limit: 20 });
+    expect([found.length, read]).toEqual([20, 20]);
+  });
+  test("the reranker reads who said it, and a question about the user as one", async () => {
+    await say("a", "tea");
+    const seen: unknown[] = [];
+    const score = async (query: string, docs: string[]) => {
+      seen.push(query, docs);
+      return docs.map(() => 0);
+    };
+    await say("b", "my tea");
+    await make({ reranker: { score } }).quotes({ query: "what is my tea?" });
+    expect(seen[0]).not.toContain("my");
+    expect(seen[1]).toEqual(expect.arrayContaining(["user: tea", "user: my tea"]));
+  });
+  test("a failing reranker keeps the order of the words", async () => {
+    await say("a", "tea");
+    await say("b", "tea and scones");
+    const warnings: string[] = [];
+    const score = async () => {
+      throw new Error("model gone");
+    };
+    const found = await make({
+      reranker: { score },
+      onWarning: (text) => warnings.push(text),
+    }).quotes({ query: "tea" });
+    expect(found).toHaveLength(2);
+    expect(warnings).toHaveLength(1);
+  });
+  test("what is shown already is not repeated, but a new reply is", async () => {
+    const [a, b] = await say("a", "tea?", "tea with milk", "oh");
+    const show = (m = a) => ({ role: "user", text: m?.text ?? "", at: m?.at ?? "" });
+    expect(spoken(await engine.quotes({ query: "tea" }, [show(a), show(b)]))).toEqual([
+      ["tea with milk", "oh"],
+    ]);
+    await say("b", "plums");
+    const [plums] = await store.searchMessages(scope, "plums", 1);
+    expect(await engine.quotes({ query: "plums" }, [show(plums)])).toEqual([]);
+  });
+  test("a question is read once for facts and quotes, and again after a failure", async () => {
+    await engine.recall({ query: "tea" });
+    await engine.quotes({ query: "tea" });
+    expect(embedder.calls).toEqual(["tea"]);
+    const embed = vi.spyOn(embedder, "embed").mockRejectedValueOnce(new Error("gone"));
+    await expect(engine.recall({ query: "plums" })).rejects.toThrow("gone");
+    await engine.recall({ query: "plums" });
+    expect(embed).toHaveBeenCalledTimes(2);
+  });
+  test("long messages are cut", async () => {
+    await say("a", `tea ${"y".repeat(900)}`, "z".repeat(900));
+    const [first] = await engine.quotes({ query: "tea" });
+    expect(first?.message.text).toHaveLength(501);
+    expect(first?.reply?.text).toHaveLength(501);
   });
 });
 

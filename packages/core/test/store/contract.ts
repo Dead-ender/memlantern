@@ -129,6 +129,164 @@ export function storeContract(
       });
     });
 
+    describe("quotes from conversations", () => {
+      const say = async (scope: Scope, key: string, ...texts: string[]) => {
+        const said = texts.map((text, i) => ({
+          role: i % 2 ? "Tom" : "Mina",
+          text,
+          at: "2026-01-01T00:00:00.000Z",
+        }));
+        const ids = (await store.addMessages(scope, said, key)).map((m) => m.id);
+        await store.indexMessages(scope, ids, await Promise.all(texts.map(vec)));
+        return ids;
+      };
+      const quotes = async (scope: Scope, query: string, opts = {}) =>
+        (
+          await store.quotes(
+            scope,
+            (await store.messagesByWords(scope, query, 5, opts)).map((found) => found.id),
+            opts,
+          )
+        ).map((q) => [q.message.text, q.reply?.text]);
+      /** All that can be found by meaning. */
+      const meant = async (scope: Scope, query: string, opts = {}) => {
+        const found = await store.messagesByMeaning(scope, await vec(query), 9, opts);
+        return (
+          await store.quotes(
+            scope,
+            found.map(({ id }) => id),
+            opts,
+          )
+        ).map((q) => q.message.text);
+      };
+
+      test("come with the message after them, which often holds the answer", async () => {
+        await say(mina, "a", "How long have you been surfing?", "Five years!", "Wow");
+        await say(mina, "b", "The kettle is on");
+        expect(await quotes(mina, "surfing")).toEqual([
+          ["How long have you been surfing?", "Five years!"],
+        ]);
+        expect(await quotes(mina, "kettle")).toEqual([["The kettle is on", undefined]]);
+        expect(await quotes(mina, "?")).toEqual([]);
+      });
+
+      test("asked for twice come once", async () => {
+        const [tea] = await say(mina, "a", "tea");
+        expect(await store.quotes(mina, [tea as string, tea as string])).toHaveLength(1);
+      });
+
+      test("are found by meaning, the closest first, also when indexed twice or not at all", async () => {
+        const ids = await say(mina, "a", "green tea with milk", "a red boat", "green tea");
+        await store.indexMessages(
+          mina,
+          [...ids, "nope"],
+          await Promise.all(["x", "x", "x", "x"].map(vec)),
+        );
+        await store.addMessages(mina, [{ role: "user", text: "green tea again" }], "b");
+        expect(await meant(mina, "green tea")).toEqual([
+          "green tea",
+          "green tea with milk",
+          "a red boat",
+        ]);
+        const [best] = await store.messagesByMeaning(mina, await vec("green tea"), 1);
+        expect(best?.score).toBeCloseTo(1);
+      });
+
+      test("do not bring back what is outdated, unless it is asked for", async () => {
+        const [home, , tea] = await say(
+          mina,
+          "a",
+          "I live in Jaipur",
+          "Nice",
+          "Tea?",
+          "In Jaipur?",
+        );
+        const city = await add(mina, "user", "lives in Jaipur", { sources: [home as string] });
+        await add(mina, "user", "likes tea", { sources: [tea as string] });
+        await replace(mina, city, "lives in Pune");
+        expect(await quotes(mina, "live")).toEqual([]);
+        expect(await meant(mina, "I live in Jaipur")).not.toContain("I live in Jaipur");
+        expect(await meant(mina, "live", { includeReplaced: true })).toContain("I live in Jaipur");
+        expect(await quotes(mina, "live", { includeReplaced: true })).toEqual([
+          ["I live in Jaipur", "Nice"],
+        ]);
+        expect(await quotes(mina, "tea")).toEqual([["Tea?", "In Jaipur?"]]);
+      });
+
+      test("never mention something forgotten, also not in other messages or after a purge", async () => {
+        const [home] = await say(mina, "a", "I live in Jaipur", "Nice");
+        await say(mina, "b", "Still in Jaipur, with tea", "Good", "Tea is ready", "Jaipur tea?");
+        const city = await add(mina, "user", "lives in Jaipur", { sources: [home as string] });
+        await add(mina, "user", "likes tea");
+        await store.forgetFact(mina, city.id, "asked");
+        const left = async () => {
+          expect((await meant(mina, "Jaipur", { includeReplaced: true })).sort()).toEqual([
+            "Good",
+            "Nice",
+            "Tea is ready",
+          ]);
+          expect(await quotes(mina, "Jaipur", { includeReplaced: true })).toEqual([]);
+          expect(await quotes(mina, "tea", { includeReplaced: true })).toEqual([
+            ["Tea is ready", undefined],
+          ]);
+        };
+        await left();
+        await store.purge(mina);
+        await left();
+        expect(await store.searchMessages(mina, "Jaipur", 5)).toHaveLength(2);
+      });
+
+      test("still mention words that another fact uses, also the part that was kept", async () => {
+        await say(mina, "a", "My bakery in Kochi", "Great");
+        const both = await add(mina, "user", "has a bakery in Kochi and a debt");
+        await store.forgetPart(
+          mina,
+          both.id,
+          "asked",
+          "has a bakery in Kochi",
+          await vec("bakery"),
+        );
+        expect(await quotes(mina, "Kochi")).toEqual([["My bakery in Kochi", "Great"]]);
+      });
+
+      test("never repeat something forgotten, even if other facts use each of its words", async () => {
+        await say(mina, "a", "Eli lives in Kochi", "She is living in Kochi!", "Tom lives in Pune");
+        await add(mina, "Eli", "likes tea");
+        await add(mina, "Tom", "lives in Pune");
+        await add(mina, "Ann", "was born in Kochi");
+        const home = await add(mina, "Eli", "lives in Kochi");
+        await store.forgetFact(mina, home.id, "asked");
+        expect(await quotes(mina, "Kochi Eli")).toEqual([]);
+        expect(await quotes(mina, "Pune")).toEqual([["Tom lives in Pune", undefined]]);
+      });
+
+      test("something said again later is new", async () => {
+        const city = await add(mina, "user", "lives in Jaipur");
+        await store.forgetFact(mina, city.id, "asked");
+        await say(mina, "later", "Back in Jaipur");
+        expect(await quotes(mina, "Jaipur")).toEqual([["Back in Jaipur", undefined]]);
+      });
+
+      test("stay within their owner, namespace and session", async () => {
+        const inside = { ...mina, session: "s1" };
+        await say(inside, "a", "tea for now", "yes");
+        expect(await quotes(mina, "tea")).toEqual([]);
+        expect(await quotes(inside, "tea")).toHaveLength(1);
+        expect(await meant(mina, "tea")).toEqual([]);
+        expect(await meant(inside, "tea")).toHaveLength(2);
+        for (const other of [
+          { owner: "tom", namespace: "home" },
+          { owner: "mina", namespace: "work" },
+        ]) {
+          expect(await quotes(other, "tea")).toEqual([]);
+          expect(await meant(other, "tea")).toEqual([]);
+          const same = await add(other, "user", "likes tea");
+          await store.forgetFact(other, same.id, "asked");
+        }
+        expect(await quotes(inside, "tea")).toHaveLength(1);
+      });
+    });
+
     test("the closest vectors come first, whatever the order of storing", async () => {
       const far = await add(mina, "user", "keeps bees near the lake");
       const middle = await add(mina, "user", "drinks tea near the lake");
@@ -174,6 +332,11 @@ export function storeContract(
         for (const m of await store.addMessages(mina, said.slice(i, i + 100), `b${i}`))
           saved.push(m.id);
       const v = await vec("the same for all");
+      await store.indexMessages(
+        mina,
+        saved,
+        saved.map(() => v),
+      );
       const ids: string[] = [];
       for (const [i, id] of saved.entries()) {
         const body = `likes thing ${i} in place ${i % 7}`;
@@ -188,6 +351,9 @@ export function storeContract(
         nearest: () => store.nearest(mina, v, 50),
         keyword: () => store.keyword(mina, "which thing in place 3", 50),
         searchMessages: () => store.searchMessages(mina, "which thing in place 3", 10),
+        messagesByWords: () => store.messagesByWords(mina, "which thing in place 3", 50),
+        messagesByMeaning: () => store.messagesByMeaning(mina, v, 50),
+        quotes: () => store.quotes(mina, saved.slice(700, 740)),
         linked: () => store.linked(mina, some.slice(0, 5), 50),
         facts: () => store.facts(mina, some),
         heard: () => store.heard(mina, some),

@@ -11,6 +11,7 @@ import {
 import type { ChatMessage, ChatRequest, LlmClient } from "../llm/client.ts";
 import { completeJson } from "../llm/json.ts";
 import { factText } from "../retrieve/pipeline.ts";
+import { messageText } from "../retrieve/shorten.ts";
 import { assertNoCredentials, assertSafeFact, credentialMessages } from "../safety/guard.ts";
 import { containsWords } from "../store/text.ts";
 import type { NewMessage, Store } from "../store/types.ts";
@@ -223,6 +224,12 @@ class Run {
         notBefore: times[i]?.notBefore ?? "",
       }))
       .filter((_, i) => !hidden[i]);
+    // Before learning: what nothing was learned from is found by its words and meaning alone.
+    await this.#store.indexMessages(
+      this.#scope,
+      said.map((message) => message.id),
+      await this.#options.embedder.embed(said.map(messageText), "document"),
+    );
     let start = 0;
     for (const size of split(said)) {
       await this.#part(said, start, start + size);

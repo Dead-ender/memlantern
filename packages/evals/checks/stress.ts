@@ -181,6 +181,8 @@ async function programs(ms: number): Promise<boolean> {
 async function randomUse(ms: number, seed: number): Promise<boolean> {
   const { engine, sent, below, pick } = await open(newFolder(), seed, true);
   const forgotten = new Set<string>();
+  /** When it was last forgotten. What somebody says again after that is new. */
+  const goneAt = new Map<string, string>();
   const problems: string[] = [];
   let steps = 0;
   let refused = 0;
@@ -207,6 +209,7 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
         if (part) parts++;
         for (let fact: Fact | undefined = target; fact; fact = byId.get(fact.replaces ?? "")) {
           forgotten.add(words(fact));
+          goneAt.set(words(fact), new Date().toISOString());
         }
         // The same words can also be stored separately. That fact was not forgotten.
         for (const fact of (await engine.export()).facts) {
@@ -241,13 +244,22 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
     const replaced = (await engine.export()).facts.filter((fact) => fact.state === "replaced");
     const outdated = new Set(replaced.map(words).filter((text) => !current.includes(text)));
     for (const includeReplaced of [false, true]) {
-      const found = await engine.recall({ query: pick(NAMES), limit: 20, includeReplaced });
-      for (const { heard } of found) {
-        for (const [, who, city] of heard?.text.matchAll(/(\w+) lives in (\w+)/g) ?? []) {
+      const search = { query: pick(NAMES), limit: 20, includeReplaced };
+      const found = (await engine.recall(search)).flatMap(({ heard }) => heard ?? []);
+      const quoted = (await engine.quotes(search)).flatMap(({ message, reply }) => [
+        message,
+        ...(reply ? [reply] : []),
+      ]);
+      for (const { text, at } of [...found, ...quoted]) {
+        for (const [, who, city] of text.matchAll(/(\w+) lives in (\w+)/g)) {
           shown++;
           const said = `${who}: lives in ${city}`;
-          if (forgotten.has(said)) problems.push(`forgotten words are shown: ${said}`);
-          if (!includeReplaced && outdated.has(said)) problems.push(`outdated words: ${said}`);
+          const fromFact = found.some((words) => words.text === text);
+          if (forgotten.has(said) && (fromFact || at <= (goneAt.get(said) ?? "")))
+            problems.push(`forgotten words are shown: ${said}`);
+          // A quote is dated and may repeat what was true then. Next to a fact it would look like the truth.
+          if (!includeReplaced && fromFact && outdated.has(said))
+            problems.push(`outdated words: ${said}`);
         }
       }
     }

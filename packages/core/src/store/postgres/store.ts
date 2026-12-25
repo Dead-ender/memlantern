@@ -15,6 +15,7 @@ import type {
   NewFact,
   NewLink,
   NewMessage,
+  Quote,
   Ranked,
   SavedBatch,
   SearchOptions,
@@ -29,6 +30,18 @@ const IN_SCOPE = "f.owner = $1 and f.namespace = $2 and (f.session is null or f.
 const inScope = (scope: Scope) => [scope.owner, scope.namespace, scope.session ?? null];
 const states = (opts?: SearchOptions) =>
   opts?.includeReplaced ? "f.state in ('current', 'replaced')" : "f.state = 'current'";
+/** Messages that may be quoted: nothing forgotten, and nothing replaced unless it is asked for. */
+const quotable = (opts?: SearchOptions) =>
+  `not f.hidden and not f.quiet ${
+    opts?.includeReplaced
+      ? ""
+      : // "array" is calculated once, not again for every message.
+        `and f.num <> all(array(
+          select src.message_num from recallkit.facts o
+          join recallkit.fact_sources src on src.fact_num = o.num
+          where o.owner = $1 and o.namespace = $2 and o.state = 'replaced'
+        ))`
+  }`;
 const SAME_KEY = (n: number) => `md5(f.same_key) = md5($${n}) and f.same_key = $${n}`;
 
 /** Any number that no other program is likely to use. Held while the tables are made. */
@@ -353,7 +366,47 @@ export class PostgresStore implements Store {
   }
 
   async forgetFact(scope: Scope, id: string, why: ForgetReason): Promise<boolean> {
-    return this.#write(scope, (sql) => this.#forget(sql, scope, id, why));
+    return this.#write(scope, async (sql) => {
+      const gone = await this.#forget(sql, scope, id, why);
+      await this.#quiet(sql, scope, gone);
+      return gone.length > 0;
+    });
+  }
+
+  /** Marks messages with a word that only these forgotten facts use, or with all that one of them says. */
+  async #quiet(sql: Sql, scope: Scope, nums: unknown[]): Promise<void> {
+    const { owner, namespace } = scope;
+    const { rows } = await sql.query(
+      `select subject, body from recallkit.facts where owner = $1 and namespace = $2 and num = any($3)`,
+      [owner, namespace, nums],
+    );
+    for (const { body } of rows) {
+      const all = searchTerms(String(body))
+        .map(wordsOf)
+        .filter((words) => words.length > 0);
+      if (all.length === 0) continue;
+      await sql.query(
+        `update recallkit.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
+           and not exists (
+             select 1 from jsonb_array_elements($3::jsonb) as term
+             where not m.words @@ recallkit.to_term(array(select jsonb_array_elements_text(term)))
+           )`,
+        [owner, namespace, JSON.stringify(all)],
+      );
+    }
+    const terms = [...new Set(rows.flatMap((f) => searchTerms(`${f.subject} ${f.body}`)))]
+      .map(wordsOf)
+      .filter((words) => words.length > 0);
+    for (const words of terms)
+      await sql.query(
+        `update recallkit.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
+           and m.words @@ recallkit.to_term($3::text[])
+           and not exists (
+             select 1 from recallkit.facts f where f.owner = $1 and f.namespace = $2
+               and f.state = 'current' and f.words @@ recallkit.to_term($3::text[])
+           )`,
+        [owner, namespace, words],
+      );
   }
 
   async forgetPart(
@@ -366,30 +419,32 @@ export class PostgresStore implements Store {
     const text = this.#vector(vector);
     return this.#write(scope, async (sql) => {
       const old = await this.#find(sql, scope, id);
-      if (!old || !(await this.#forget(sql, scope, id, why, "current"))) return null;
+      const gone = old ? await this.#forget(sql, scope, id, why, "current") : [];
+      if (!old || gone.length === 0) return null;
       const { subject, kind, session } = old;
       const { owner, namespace } = scope;
       const home = session === null ? { owner, namespace } : { owner, namespace, session };
       const part: NewFact = { subject, body: keep, kind, origin: "stated" };
-      return (
+      const kept =
         (await this.#same(sql, home, subject, keep)) ??
-        this.#insert(sql, home, session, part, null, text)
-      );
+        (await this.#insert(sql, home, session, part, null, text));
+      await this.#quiet(sql, scope, gone);
+      return kept;
     });
   }
 
-  /** With `only`, facts in another state are left alone. */
+  /** Returns the facts that are forgotten now. With `only`, facts in another state are left alone. */
   async #forget(
     sql: Sql,
     scope: Scope,
     id: string,
     why: ForgetReason,
     only?: FactState,
-  ): Promise<boolean> {
+  ): Promise<unknown[]> {
     const { owner, namespace } = scope;
     const target = await this.#find(sql, scope, id);
-    if (!target || target.state === "forgotten") return false;
-    if (only !== undefined && target.state !== only) return false;
+    if (!target || target.state === "forgotten") return [];
+    if (only !== undefined && target.state !== only) return [];
     // "asked": earlier versions go too. The same words can also be stored a second time as something outdated.
     const { rows } = await sql.query(
       `with recursive older (num, replaces, same_key) as (
@@ -412,7 +467,7 @@ export class PostgresStore implements Store {
       [owner, namespace, nums, new Date(this.#now()).toISOString(), why],
     );
     await this.#hideSources(sql, scope, nums);
-    return true;
+    return nums;
   }
 
   async purge(scope: Scope): Promise<number> {
@@ -467,6 +522,68 @@ export class PostgresStore implements Store {
     return (await this.#search("messages", scope, query, n, "not f.hidden", columns)).map(
       toMessage,
     );
+  }
+
+  async indexMessages(scope: Scope, ids: string[], vectors: Float32Array[]): Promise<void> {
+    const texts = vectors.map((vector) => this.#vector(vector));
+    if (ids.length === 0) return;
+    await this.#db.query(
+      `update recallkit.messages m set embedding = v.vector::vector
+       from unnest($3::text[], $4::text[]) as v (id, vector)
+       where m.owner = $1 and m.namespace = $2 and m.id = v.id and m.embedding is null`,
+      [scope.owner, scope.namespace, ids, texts],
+    );
+  }
+
+  async messagesByWords(
+    scope: Scope,
+    query: string,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]> {
+    const rows = await this.#search("messages", scope, query, n, quotable(opts), "f.id");
+    return rows.map((row) => ({ id: String(row.id), score: Number(row.score) }));
+  }
+
+  async messagesByMeaning(
+    scope: Scope,
+    vector: Float32Array,
+    n: number,
+    opts?: SearchOptions,
+  ): Promise<Ranked[]> {
+    const { rows } = await this.#db.query(
+      `select f.id, f.embedding <=> $4::vector as distance from recallkit.messages f
+       where ${IN_SCOPE} and f.embedding is not null and ${quotable(opts)}
+       order by distance, f.num limit $5`,
+      [...inScope(scope), this.#vector(vector), n],
+    );
+    return rows.map((row) => ({ id: String(row.id), score: 1 - Number(row.distance) }));
+  }
+
+  async quotes(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Quote[]> {
+    const { rows } = await this.#db.query(
+      `select f.id, f.session, f.role, f.text, f.at, f.batch_key, f.position
+       from unnest($4::text[]) with ordinality as s (id, place)
+       join recallkit.messages f on f.id = s.id
+       where ${IN_SCOPE} and ${quotable(opts)} order by s.place`,
+      [...inScope(scope), [...new Set(ids)]],
+    );
+    const next = await this.#db.query(
+      `select f.id, f.session, f.role, f.text, f.at, s.place
+       from unnest($4::text[], $5::int[]) with ordinality as s (batch_key, position, place)
+       join recallkit.messages f on f.batch_key = s.batch_key and f.position = s.position
+       where ${IN_SCOPE} and ${quotable(opts)}`,
+      [
+        ...inScope(scope),
+        rows.map((row) => row.batch_key),
+        rows.map((row) => Number(row.position) + 1),
+      ],
+    );
+    const replies = new Map(next.rows.map((row) => [Number(row.place), toMessage(row)]));
+    return rows.map((row, i) => {
+      const reply = replies.get(i + 1);
+      return { message: toMessage(row), ...(reply ? { reply } : {}) };
+    });
   }
 
   /** Any of the words, best first by BM25: rare words count more, and long texts less. */
@@ -734,11 +851,24 @@ async function prepare(sql: Sql, meta?: { embedModel: string; embedDim: number }
     ]),
   );
   await migrate(sql, Number(saved.get("version")));
+  // Not in the numbered files, because only here the length of the vectors is known.
+  const addMessageVectors = async (dim: number) => {
+    const { rows } = await sql.query(
+      `select 1 from information_schema.columns
+       where table_schema = 'recallkit' and table_name = 'messages' and column_name = 'embedding'`,
+    );
+    if (rows.length === 0)
+      await sql.exec(
+        `alter table recallkit.messages add column embedding vector(${Math.trunc(dim)})`,
+      );
+  };
 
   const embedder = saved.get("embedder");
   if (!meta) {
     if (!embedder) throw new StoreError("There is no memory yet in this Postgres database");
-    return Number(JSON.parse(embedder)[1]);
+    const dim = Number(JSON.parse(embedder)[1]);
+    await addMessageVectors(dim);
+    return dim;
   }
   const { embedModel, embedDim } = meta;
   const wanted = JSON.stringify([embedModel, embedDim]);
@@ -753,6 +883,7 @@ async function prepare(sql: Sql, meta?: { embedModel: string; embedDim: number }
       `This database was made with the embedding model "${model}" (${dim} numbers per fact), but the current one is "${embedModel}" (${embedDim}). Switch back to the first model, or export the facts and re-embed them into a new database.`,
     );
   }
+  await addMessageVectors(embedDim);
   return embedDim;
 }
 

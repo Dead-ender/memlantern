@@ -188,6 +188,10 @@ while (Date.now() < end && !problem) {
       known.push("");
     }
     await both("hidden", (store) => store.hidden(s, [...list, { role: "user", text: "never" }]));
+  } else if (action === 15) {
+    await both("indexMessages", (store, side) =>
+      store.indexMessages(s, [real(side, m), "nope"], [v, v]),
+    );
   } else if (action === 11) {
     await both("addSources", (store, side) => store.addSources(s, real(side, f), [real(side, m)]));
   } else if (action === 12) {
@@ -212,6 +216,18 @@ while (Date.now() < end && !problem) {
   await both("nearest forgotten", (store) => store.nearest(s, v, 5, { onlyForgotten: true }));
   await both("keyword", (store) => store.keyword(s, query, 1000, opts), true);
   await both("searchMessages", (store) => store.searchMessages(s, query, 1000), true);
+  await both("messagesByWords", (store) => store.messagesByWords(s, query, 1000, opts), true);
+  await both("messagesByMeaning", (store) => store.messagesByMeaning(s, v, 1000, opts));
+  const some = Array.from({ length: below(6) }, () =>
+    messages.length ? pick(messages) : undefined,
+  );
+  await both("quotes", (store, side) =>
+    store.quotes(
+      s,
+      some.map((n) => real(side, n)),
+      opts,
+    ),
+  );
   await both("linked", (store, side) => store.linked(s, idsOf(side), 10, opts));
   await both("facts", (store, side) =>
     store.facts(s, idsOf(side), { includeAll: opts.includeReplaced }),

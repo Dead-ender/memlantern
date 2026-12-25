@@ -42,14 +42,14 @@ your computer unless you choose a hosted model.
 
 ## Tools
 
-| Tool             | What it does                                                                   |
-| ---------------- | ------------------------------------------------------------------------------ |
-| `remember`       | Stores a fact, or corrects one with `replaces`                                 |
-| `recall`         | Finds facts by meaning and by words, with the sentence they were learned from  |
-| `forget`         | Forgets a fact, or only a part of it, so that it never comes back              |
-| `ingest`         | Learns the lasting facts of a whole conversation. Needs an LLM, see below      |
-| `search_history` | Finds messages of conversations that were added with `ingest`                  |
-| `export`         | Returns all current and replaced facts. Also the resource `recallkit://export` |
+| Tool             | What it does                                                                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `remember`       | Stores a fact, or corrects one with `replaces`                                                                                                      |
+| `recall`         | Finds facts by meaning and by words, with the sentence they were learned from, and what else was said about it in conversations added with `ingest` |
+| `forget`         | Forgets a fact, or only a part of it, so that it never comes back                                                                                   |
+| `ingest`         | Learns the lasting facts of a whole conversation. Needs an LLM, see below                                                                           |
+| `search_history` | Finds messages of conversations that were added with `ingest`                                                                                       |
+| `export`         | Returns all current and replaced facts. Also the resource `recallkit://export`                                                                      |
 
 Text that looks like a password or key is refused. This is a safety net, not a guarantee.
 
@@ -62,6 +62,9 @@ node packages/server/dist/cli.js purge          # delete forgotten facts for goo
 
 Until you purge, forgotten facts are hidden but still in the file. Use the same settings (`--db`, `--namespace`,
 `LLM_STATE_DIR`) as your client.
+
+Forgetting a fact also hides the messages it was learned from. Other messages that say the same, or share a
+word only with that fact, are no longer quoted by `recall`, but `search_history` still finds them, and `purge` does not delete them.
 
 ## Settings
 

@@ -13,6 +13,7 @@ export * from "./rerank/llm.ts";
 export type * from "./rerank/types.ts";
 export * from "./retrieve/fuse.ts";
 export type * from "./retrieve/pipeline.ts";
+export * from "./retrieve/when.ts";
 export * from "./safety/credentials.ts";
 export * from "./safety/guard.ts";
 export * from "./store/create.ts";

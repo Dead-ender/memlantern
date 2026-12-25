@@ -10,10 +10,11 @@ import { crossEncoder } from "./rerank/cross-encoder.ts";
 import { llmReranker } from "./rerank/llm.ts";
 import type { Reranker } from "./rerank/types.ts";
 import { factText, type Recalled, type Retriever, retrieve } from "./retrieve/pipeline.ts";
+import { quote } from "./retrieve/quote.ts";
 import { assertSafeFact, assertScope } from "./safety/guard.ts";
 import { createStore } from "./store/create.ts";
 import { containsWords, sameKey } from "./store/text.ts";
-import type { NewLink, Store } from "./store/types.ts";
+import type { NewLink, Quote, Store } from "./store/types.ts";
 import { withSpan } from "./telemetry.ts";
 import type { Fact, Message, Scope } from "./types.ts";
 
@@ -105,6 +106,8 @@ function check<T extends z.ZodType>(schema: T, input: unknown): z.output<T> {
 /** Remembers, finds, corrects and forgets facts for one owner and namespace. */
 export class Engine {
   readonly #options: EngineOptions;
+  /** `recall` and `quotes` are asked the same question one after the other. */
+  #asked: { text: string; vectors: Promise<Float32Array[]> } | undefined;
   readonly #store: Store;
   readonly #ingester: Ingester | undefined;
   readonly #others = new Map<string, Engine>();
@@ -140,6 +143,28 @@ export class Engine {
       // Search works without it, so a problem here is only worth a warning once somebody searches.
       this.#options.reranker?.score("warm up", ["warm up"]).catch(() => undefined),
     ]);
+  }
+
+  /** The embedder, which reads the same question only once. */
+  #embedder(): Embedder {
+    const { embedder } = this.#options;
+    return {
+      id: embedder.id,
+      dim: embedder.dim,
+      embed: (texts, kind) => {
+        const [text] = texts;
+        if (kind !== "query" || texts.length !== 1 || text === undefined)
+          return embedder.embed(texts, kind);
+        if (this.#asked?.text !== text) {
+          const asked = { text, vectors: embedder.embed(texts, kind) };
+          this.#asked = asked;
+          asked.vectors.catch(() => {
+            if (this.#asked === asked) this.#asked = undefined;
+          });
+        }
+        return this.#asked.vectors;
+      },
+    };
   }
 
   #scope(session?: string): Scope {
@@ -204,21 +229,38 @@ export class Engine {
   recall(input: z.input<typeof RecallInput>): Promise<Recalled[]> {
     return withSpan("recall", {}, async (set) => {
       const { query, limit, session, includeReplaced } = check(RecallInput, input);
-      const facts = await retrieve(
-        this.#store,
-        this.#options.embedder,
-        this.#scope(session),
-        query,
-        {
-          limit,
-          includeReplaced,
-          retrievers: this.#options.retrievers ?? ["vector", "keyword", "links"],
-          reranker: this.#options.reranker,
-          onWarning: this.#options.onWarning ?? (() => undefined),
-        },
-      );
+      const facts = await retrieve(this.#store, this.#embedder(), this.#scope(session), query, {
+        limit,
+        includeReplaced,
+        retrievers: this.#options.retrievers ?? ["vector", "keyword", "links"],
+        reranker: this.#options.reranker,
+        onWarning: this.#options.onWarning ?? (() => undefined),
+      });
       set({ limit, count: facts.length, reranked: this.#options.reranker !== undefined });
       return facts;
+    });
+  }
+
+  /**
+   * What was said in conversations about this, best first, for whoever answers with the facts from `recall`.
+   * Learning keeps the facts that seemed to matter, and a question may be about the rest. `shown` holds the
+   * messages that are shown already.
+   */
+  quotes(
+    input: z.input<typeof RecallInput>,
+    shown: Pick<Message, "role" | "text" | "at">[] = [],
+  ): Promise<Quote[]> {
+    return withSpan("quotes", {}, async (set) => {
+      const { query, limit, session, includeReplaced } = check(RecallInput, input);
+      const quotes = await quote(this.#store, this.#embedder(), this.#scope(session), query, {
+        limit,
+        includeReplaced,
+        reranker: this.#options.reranker,
+        onWarning: this.#options.onWarning ?? (() => undefined),
+        shown,
+      });
+      set({ count: quotes.length });
+      return quotes;
     });
   }
 
