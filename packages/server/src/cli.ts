@@ -30,7 +30,7 @@ Options:
   --namespace <name>   Keeps separate memories apart, for example per project. Default: default
   --store <kind>       sqlite or postgres. Postgres also needs RECALLKIT_PG_URL. Default: sqlite
   --embed <kind>       local, ollama or openai. Default: local
-  --rerank <kind>      none, cross-encoder or llm. Default: none
+  --rerank <kind>      none, cross-encoder or llm. Default: cross-encoder
   --http               Serve over HTTP at /mcp instead of stdin and stdout
   --host <address>     Address for --http. Default: 127.0.0.1. Others need RECALLKIT_HTTP_TOKENS
   --port <number>      Port for --http. Default: 7337

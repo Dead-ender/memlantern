@@ -180,6 +180,17 @@ describe("recall", () => {
     });
     expect(first?.body).toBe("hot");
   });
+  test("the reranker is loaded early as well, and a failure there stops nothing", async () => {
+    const asked: string[] = [];
+    const reranker: Reranker = {
+      score: async (query) => {
+        asked.push(query);
+        throw new Error("no network");
+      },
+    };
+    await make({ reranker }).warmUp();
+    expect(asked).toHaveLength(1);
+  });
   test("a failing reranker falls back to the fused order", async () => {
     await engine.remember({ subject: "tea", fact: "hot" });
     const broken: Reranker = {

@@ -53,10 +53,10 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 
 ## Datasets and algorithms
 
-| Piece                  | Used for                     | Source                                                                                 |
-| ---------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
-| BM25                   | ranking words in Postgres    | Robertson and Zaragoza, 2009; implemented here from the published formula              |
-| Reciprocal Rank Fusion | combining the search results | Cormack, Clarke and Buettcher, SIGIR 2009; implemented here from the published formula |
-| LoCoMo                 | eval suite B, not included   | github.com/snap-research/locomo, CC BY-NC 4.0; Maharana et al., ACL 2024               |
+| Piece                         | Used for                     | Source                                                                    |
+| ----------------------------- | ---------------------------- | ------------------------------------------------------------------------- |
+| BM25                          | ranking words in Postgres    | Robertson and Zaragoza, 2009; implemented here from the published formula |
+| Weighted sum of scaled scores | combining the search results | A common method; own implementation, shares chosen on LoCoMo questions    |
+| LoCoMo                        | eval suite B, not included   | github.com/snap-research/locomo, CC BY-NC 4.0; Maharana et al., ACL 2024  |
 
 The conversations, tasks and facts in `packages/evals/datasets` are invented for this project.

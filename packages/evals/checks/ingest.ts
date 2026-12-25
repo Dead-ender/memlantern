@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, openEngine } from "@recallkit/core";
+import { modelsDir } from "../src/paths.ts";
 import { conversations } from "./ingest-conversations.ts";
 
 const only = process.argv[2] ?? "";
@@ -18,7 +19,12 @@ const chosen = conversations.filter(
 );
 for (const [i, { name, parts, want, never, recall }] of chosen.entries()) {
   const engine = await openEngine(
-    loadConfig({ ...process.env, HOME: dir, RECALLKIT_DB: join(dir, `${i}.db`) }),
+    loadConfig({
+      ...process.env,
+      HOME: dir,
+      RECALLKIT_MODELS_DIR: modelsDir,
+      RECALLKIT_DB: join(dir, `${i}.db`),
+    }),
     (warning) => console.log("  warning:", warning),
   );
   const started = performance.now();

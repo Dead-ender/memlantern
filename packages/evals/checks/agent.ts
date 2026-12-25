@@ -9,6 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { type ChatMessage, LlmClient, loadConfig } from "@recallkit/core";
 import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
+import { modelsDir } from "../src/paths.ts";
 
 const { llm: config } = loadConfig();
 if (!config) throw new Error("Set LLM_MODELS");
@@ -34,6 +35,7 @@ async function session(text: string): Promise<Session> {
   const env = {
     PATH: process.env.PATH ?? "",
     HOME: dir,
+    RECALLKIT_MODELS_DIR: modelsDir,
     RECALLKIT_EMBED: process.env.RECALLKIT_EMBED ?? "ollama",
     ...storeEnv,
   };

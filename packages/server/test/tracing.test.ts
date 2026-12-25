@@ -46,6 +46,7 @@ afterEach(() => {
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? "",
   HOME: dir,
+  RECALLKIT_RERANK: "none",
   RECALLKIT_EMBED: "ollama",
   RECALLKIT_EMBED_URL: base,
   ...extra,
