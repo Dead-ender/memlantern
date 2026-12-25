@@ -3,6 +3,7 @@ import type { Reranker } from "../rerank/types.ts";
 import type { Store } from "../store/types.ts";
 import { withSpan } from "../telemetry.ts";
 import type { Fact, Scope } from "../types.ts";
+import { connect } from "./connect.ts";
 import { fuse } from "./fuse.ts";
 import { aboutTheUser } from "./person.ts";
 
@@ -44,7 +45,7 @@ export async function retrieve(
 ): Promise<Recalled[]> {
   const { limit, includeReplaced, retrievers, reranker } = options;
   const searchOptions = { includeReplaced };
-  // Only for the vectors: rerankers did better with the question as it was asked, and as a search word, "user" would match almost every fact.
+  // Not for the words: "user" would match almost every fact.
   const meaning = aboutTheUser(query);
   const byVector = async () => {
     const [vector] = await embedder.embed([meaning], "query");
@@ -77,10 +78,10 @@ export async function retrieve(
     const fact = facts.get(id);
     return fact && fact.state !== "forgotten" ? [{ ...fact, foundBy, score }] : [];
   });
-  const best = (reranker ? await rerank(reranker, query, found, options.onWarning) : found).slice(
-    0,
-    limit,
-  );
+  const ranked = reranker ? await rerank(reranker, meaning, found, options.onWarning) : found;
+  const best = retrievers.includes("links")
+    ? await connect(store, scope, ranked, limit)
+    : ranked.slice(0, limit);
   const [heard, replaced] = await Promise.all([
     store.heard(
       scope,

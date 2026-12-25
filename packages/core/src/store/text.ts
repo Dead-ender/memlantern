@@ -45,3 +45,9 @@ export function cutWords(text: string): string[] {
     .toLowerCase();
   return plain.match(/[\p{L}\p{N}\p{Co}\p{M}]+/gu) ?? [];
 }
+
+/** Whether the words of `part` stand in `text`, next to each other and in this order. */
+export function containsPhrase(text: string, part: string): boolean {
+  const words = cutWords(part);
+  return words.length > 0 && ` ${cutWords(text).join(" ")} `.includes(` ${words.join(" ")} `);
+}
