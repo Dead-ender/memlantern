@@ -42,7 +42,7 @@ const Env = z.object({
   RECALLKIT_EMBED_URL: z.url({ protocol: /^https?$/ }).optional(),
   RECALLKIT_EMBED_API_KEY: z.string().optional(),
   RECALLKIT_MODELS_DIR: z.string().optional(),
-  RECALLKIT_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("none"),
+  RECALLKIT_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("cross-encoder"),
   RECALLKIT_RETRIEVERS: z
     .string()
     .default("vector,keyword,links")

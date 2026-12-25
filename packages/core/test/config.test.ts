@@ -11,7 +11,7 @@ test("works with nothing set, and has no LLM", () => {
     namespace: "default",
     embed: "local",
     embedModel: "Xenova/bge-small-en-v1.5",
-    rerank: "none",
+    rerank: "cross-encoder",
     retrievers: ["vector", "keyword", "links"],
     llm: null,
   });

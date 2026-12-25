@@ -14,9 +14,9 @@ const TOP = 5;
 /** Other ways to search the same memory, to see what each step adds. "" is recallkit as shipped. */
 export const setups: Record<string, Record<string, string>> = {
   "": {},
-  vector: { RECALLKIT_RETRIEVERS: "vector" },
-  "vector+keyword": { RECALLKIT_RETRIEVERS: "vector,keyword" },
-  "all+cross-encoder": { RECALLKIT_RERANK: "cross-encoder" },
+  vector: { RECALLKIT_RETRIEVERS: "vector", RECALLKIT_RERANK: "none" },
+  "vector+keyword": { RECALLKIT_RETRIEVERS: "vector,keyword", RECALLKIT_RERANK: "none" },
+  "without reranker": { RECALLKIT_RERANK: "none" },
   "all+llm": { RECALLKIT_RERANK: "llm" },
 };
 

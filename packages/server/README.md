@@ -68,18 +68,18 @@ Until you purge, forgotten facts are hidden but still in the file. Use the same 
 Set these as environment variables, in the `env` part of the client's configuration. Run with `--help` for the
 options that exist as flags too.
 
-| Variable                | Default                  | Meaning                                                   |
-| ----------------------- | ------------------------ | --------------------------------------------------------- |
-| `RECALLKIT_DB`          | `~/.recallkit/memory.db` | Database file                                             |
-| `RECALLKIT_STORE`       | `sqlite`                 | `sqlite` or `postgres`                                    |
-| `RECALLKIT_PG_URL`      | none                     | For `postgres`: `postgres://user:password@host/database`  |
-| `RECALLKIT_NAMESPACE`   | `default`                | Keeps separate memories apart, for example per project    |
-| `RECALLKIT_EMBED`       | `local`                  | Search model: `local`, `ollama` or `openai`               |
-| `RECALLKIT_RERANK`      | `none`                   | Better order of results: `cross-encoder` (local) or `llm` |
-| `LLM_BASE_URL`          | OpenRouter               | For `ingest`: any OpenAI-style server                     |
-| `LLM_MODELS`            | none                     | For `ingest`: model names, tried in order                 |
-| `LLM_MAX_USD`           | `0`                      | Calls that would cost more than this in total are refused |
-| `RECALLKIT_HTTP_TOKENS` | none                     | For `--http`: `owner=token,owner2=token2`                 |
+| Variable                | Default                  | Meaning                                                                                                             |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `RECALLKIT_DB`          | `~/.recallkit/memory.db` | Database file                                                                                                       |
+| `RECALLKIT_STORE`       | `sqlite`                 | `sqlite` or `postgres`                                                                                              |
+| `RECALLKIT_PG_URL`      | none                     | For `postgres`: `postgres://user:password@host/database`                                                            |
+| `RECALLKIT_NAMESPACE`   | `default`                | Keeps separate memories apart, for example per project                                                              |
+| `RECALLKIT_EMBED`       | `local`                  | Search model: `local`, `ollama` or `openai`                                                                         |
+| `RECALLKIT_RERANK`      | `cross-encoder`          | Second look at the best results: a small local model (23 MB, downloaded once), `llm`, or `none` for faster searches |
+| `LLM_BASE_URL`          | OpenRouter               | For `ingest`: any OpenAI-style server                                                                               |
+| `LLM_MODELS`            | none                     | For `ingest`: model names, tried in order                                                                           |
+| `LLM_MAX_USD`           | `0`                      | Calls that would cost more than this in total are refused                                                           |
+| `RECALLKIT_HTTP_TOKENS` | none                     | For `--http`: `owner=token,owner2=token2`                                                                           |
 
 `ingest` with a local Ollama model, for example: `LLM_BASE_URL=http://localhost:11434/v1` and
 `LLM_MODELS=qwen3.5-16k`. All settings are in `.env.example`.

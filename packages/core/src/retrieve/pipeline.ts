@@ -1,10 +1,10 @@
 import type { Embedder } from "../embed/types.ts";
 import type { Reranker } from "../rerank/types.ts";
-import type { Ranked, Store } from "../store/types.ts";
+import type { Store } from "../store/types.ts";
 import { withSpan } from "../telemetry.ts";
 import type { Fact, Scope } from "../types.ts";
+import { fuse } from "./fuse.ts";
 import { aboutTheUser } from "./person.ts";
-import { rrf } from "./rrf.ts";
 
 export type Retriever = "vector" | "keyword" | "links";
 export type Recalled = Fact & {
@@ -34,7 +34,6 @@ const RERANK_POOL = 20;
 
 export const factText = (fact: { subject: string; body: string }) =>
   `${fact.subject}: ${fact.body}`;
-const ids = (ranked: Ranked[]) => ranked.map((item) => item.id);
 
 export async function retrieve(
   store: Store,
@@ -49,23 +48,21 @@ export async function retrieve(
   const meaning = aboutTheUser(query);
   const byVector = async () => {
     const [vector] = await embedder.embed([meaning], "query");
-    return vector ? ids(await store.nearest(scope, vector, CANDIDATES, searchOptions)) : [];
+    return vector ? store.nearest(scope, vector, CANDIDATES, searchOptions) : [];
   };
   const [vector, keyword] = await Promise.all([
     retrievers.includes("vector") ? byVector() : [],
-    retrievers.includes("keyword")
-      ? store.keyword(scope, query, CANDIDATES, searchOptions).then(ids)
-      : [],
+    retrievers.includes("keyword") ? store.keyword(scope, query, CANDIDATES, searchOptions) : [],
   ]);
-  const seeds = rrf({ vector, keyword })
+  const seeds = fuse({ vector, keyword })
     .slice(0, LINK_SEEDS)
     .map((item) => item.id);
   const links =
     retrievers.includes("links") && seeds.length > 0
-      ? ids(await store.linked(scope, seeds, CANDIDATES, searchOptions))
+      ? await store.linked(scope, seeds, CANDIDATES, searchOptions)
       : [];
 
-  const fused = rrf<Retriever>({ vector, keyword, links }).slice(0, Math.max(limit, RERANK_POOL));
+  const fused = fuse({ vector, keyword, links }).slice(0, Math.max(limit, RERANK_POOL));
   const facts = new Map(
     (
       await store.facts(

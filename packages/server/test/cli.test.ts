@@ -25,7 +25,13 @@ function run(args: string[], input = "", env: Record<string, string> = {}) {
   return new Promise<{ code: number | null; out: string; err: string }>((done) => {
     // An unreachable model server: no test may load or download a model.
     const child = spawn(process.execPath, [CLI, ...args], {
-      env: { PATH: process.env.PATH ?? "", HOME: dir, RECALLKIT_DB: db, ...env },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: dir,
+        RECALLKIT_DB: db,
+        RECALLKIT_RERANK: "none",
+        ...env,
+      },
     });
     let out = "";
     let err = "";
@@ -147,7 +153,13 @@ describe("with an embedding server", () => {
     const first = await slowOllama();
     await new Promise((done) => first.server.close(done));
     const child = spawn(process.execPath, [CLI], {
-      env: { PATH: process.env.PATH ?? "", HOME: dir, RECALLKIT_DB: db, ...env(first.port) },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: dir,
+        RECALLKIT_DB: db,
+        RECALLKIT_RERANK: "none",
+        ...env(first.port),
+      },
     });
     let out = "";
     child.stdout.on("data", (chunk) => {
@@ -179,7 +191,7 @@ describe("export and purge", () => {
   test("export stops quietly when nobody reads its output", async () => {
     await seed();
     const child = spawn(process.execPath, [CLI, "export"], {
-      env: { PATH: process.env.PATH ?? "", HOME: dir, RECALLKIT_DB: db },
+      env: { PATH: process.env.PATH ?? "", HOME: dir, RECALLKIT_DB: db, RECALLKIT_RERANK: "none" },
     });
     child.stdout.destroy();
     let err = "";

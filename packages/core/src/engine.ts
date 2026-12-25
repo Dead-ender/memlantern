@@ -133,9 +133,13 @@ export class Engine {
     return engine;
   }
 
-  /** Loads the embedding model now, so that the first call does not have to wait for it. */
+  /** Loads the search models now, so that the first call does not have to wait for them. */
   async warmUp(): Promise<void> {
-    await this.#options.embedder.embed(["warm up"], "query");
+    await Promise.all([
+      this.#options.embedder.embed(["warm up"], "query"),
+      // Search works without it, so a problem here is only worth a warning once somebody searches.
+      this.#options.reranker?.score("warm up", ["warm up"]).catch(() => undefined),
+    ]);
   }
 
   #scope(session?: string): Scope {
