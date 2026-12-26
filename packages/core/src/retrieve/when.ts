@@ -4,8 +4,11 @@ const NUMBERS = "a two three four five six seven eight nine ten eleven twelve".s
 /** Longer ago than this is more likely a figure of speech or a mistake. */
 const MAX_COUNT = 1000;
 
+/** "Over the last year" is a stretch of time, and "my last year of college" is a part of something else. */
+const NOT_THE = "(?<!\\bthe )";
+
 const RELATIVE = new RegExp(
-  `\\b(?:(?:the )?day before yesterday|yesterday|tomorrow|last night|(?:last|this past|this|next) (?:week|month|year)|(?:last|this past|this) weekend|last (?:${WEEKDAYS.join("|")})|(?:an|one|${NUMBERS.join("|")}|\\d{1,4}) (?:day|week|month|year)s? ago)\\b`,
+  `\\b(?:(?:the )?day before yesterday|yesterday|tomorrow|last night|${NOT_THE}(?:(?:last|this past|this|next) (?:week|month|year)|(?:last|this past|this) weekend|last (?:${WEEKDAYS.join("|")}))(?! of\\b)|(?:an|one|${NUMBERS.join("|")}|\\d{1,4}) (?:day|week|month|year)s? ago)\\b`,
   "gi",
 );
 
