@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createStore, LlmClient, loadConfig, SqliteStore, VERSION } from "@recallkit/core";
+import { createStore, LlmClient, loadConfig, SqliteStore, VERSION } from "@memlantern/core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 import packageJson from "../package.json" with { type: "json" };
@@ -28,8 +28,8 @@ function run(args: string[], input = "", env: Record<string, string> = {}) {
       env: {
         PATH: process.env.PATH ?? "",
         HOME: dir,
-        RECALLKIT_DB: db,
-        RECALLKIT_RERANK: "none",
+        MEMLANTERN_DB: db,
+        MEMLANTERN_RERANK: "none",
         ...env,
       },
     });
@@ -45,7 +45,7 @@ function run(args: string[], input = "", env: Record<string, string> = {}) {
     child.stdin.end(input);
   });
 }
-const OFF = { RECALLKIT_EMBED: "ollama", RECALLKIT_EMBED_URL: "http://127.0.0.1:9" };
+const OFF = { MEMLANTERN_EMBED: "ollama", MEMLANTERN_EMBED_URL: "http://127.0.0.1:9" };
 
 async function seed() {
   const store = new SqliteStore(db);
@@ -133,8 +133,8 @@ describe("with an embedding server", () => {
   const recall = (id: number) =>
     message(id, "tools/call", { name: "recall", arguments: { query: "x" } });
   const env = (port: number) => ({
-    RECALLKIT_EMBED: "ollama",
-    RECALLKIT_EMBED_URL: `http://127.0.0.1:${port}`,
+    MEMLANTERN_EMBED: "ollama",
+    MEMLANTERN_EMBED_URL: `http://127.0.0.1:${port}`,
   });
 
   test("a call that is still running when stdin closes gets its answer", async () => {
@@ -156,8 +156,8 @@ describe("with an embedding server", () => {
       env: {
         PATH: process.env.PATH ?? "",
         HOME: dir,
-        RECALLKIT_DB: db,
-        RECALLKIT_RERANK: "none",
+        MEMLANTERN_DB: db,
+        MEMLANTERN_RERANK: "none",
         ...env(first.port),
       },
     });
@@ -191,7 +191,12 @@ describe("export and purge", () => {
   test("export stops quietly when nobody reads its output", async () => {
     await seed();
     const child = spawn(process.execPath, [CLI, "export"], {
-      env: { PATH: process.env.PATH ?? "", HOME: dir, RECALLKIT_DB: db, RECALLKIT_RERANK: "none" },
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: dir,
+        MEMLANTERN_DB: db,
+        MEMLANTERN_RERANK: "none",
+      },
     });
     child.stdout.destroy();
     let err = "";
@@ -211,7 +216,7 @@ describe("export and purge", () => {
   });
   test("purge asks first, then deletes for good and clears the LLM cache", async () => {
     await seed();
-    const stateDir = join(dir, ".recallkit", "llm");
+    const stateDir = join(dir, ".memlantern", "llm");
     const llm = new LlmClient(
       {
         baseUrl: "http://localhost:1/v1",
@@ -249,8 +254,8 @@ describe("with Postgres", () => {
     ({ lite } = await startPglite());
     server = await servePglite(lite);
     env = {
-      RECALLKIT_STORE: "postgres",
-      RECALLKIT_PG_URL: `postgres://postgres:s3cretWord@${server.getServerConn()}/postgres`,
+      MEMLANTERN_STORE: "postgres",
+      MEMLANTERN_PG_URL: `postgres://postgres:s3cretWord@${server.getServerConn()}/postgres`,
     };
   });
   afterAll(async () => {
@@ -285,7 +290,7 @@ describe("with Postgres", () => {
   });
 
   test("a server that cannot be reached is an error an agent can read", async () => {
-    const far = { ...env, RECALLKIT_PG_URL: "postgres://me:s3cretWord@127.0.0.1:1/x" };
+    const far = { ...env, MEMLANTERN_PG_URL: "postgres://me:s3cretWord@127.0.0.1:1/x" };
     const { code, err } = await run(["export"], "", far);
     expect(code).toBe(1);
     expect(err).toMatch(/Postgres server cannot be reached/);

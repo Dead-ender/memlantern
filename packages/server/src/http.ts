@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { createServer as createHttpServer, type IncomingMessage, type Server } from "node:http";
+import { assertScope, ConfigError, type Engine } from "@memlantern/core";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { assertScope, ConfigError, type Engine } from "@recallkit/core";
 import { createServer, type Log } from "./server.ts";
 
 /** From the hash of a token to its owner, so that the lookup does not reveal how much of a token matched. */
@@ -28,7 +28,9 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 export function parseTokens(setting: string | undefined): Tokens | undefined {
   if (!setting?.trim()) return undefined;
   const problem = (text: string) =>
-    new ConfigError(`RECALLKIT_HTTP_TOKENS must be a list like owner=token,owner2=token2: ${text}`);
+    new ConfigError(
+      `MEMLANTERN_HTTP_TOKENS must be a list like owner=token,owner2=token2: ${text}`,
+    );
   const tokens: Tokens = new Map();
   for (const pair of setting.split(",")) {
     const at = pair.indexOf("=");
@@ -66,7 +68,7 @@ function isLocalRequest({ headers }: IncomingMessage): boolean {
 export async function startHttp({ engineFor, host, port, tokens, log }: Options): Promise<Server> {
   if (!tokens && !LOOPBACK.has(host)) {
     throw new ConfigError(
-      "Listening for other computers needs RECALLKIT_HTTP_TOKENS, for example owner=a-long-random-token",
+      "Listening for other computers needs MEMLANTERN_HTTP_TOKENS, for example owner=a-long-random-token",
     );
   }
   const http = createHttpServer(async (request, response) => {

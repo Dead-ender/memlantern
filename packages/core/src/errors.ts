@@ -1,26 +1,26 @@
 /** Base class. Messages are safe to show and log: they never contain user text or secrets. */
-export class RecallKitError extends Error {
+export class MemlanternError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = new.target.name;
   }
 }
 
-export class ConfigError extends RecallKitError {}
-export class InvalidScopeError extends RecallKitError {}
-export class CredentialRefusedError extends RecallKitError {}
+export class ConfigError extends MemlanternError {}
+export class InvalidScopeError extends MemlanternError {}
+export class CredentialRefusedError extends MemlanternError {}
 
-export class InvalidInputError extends RecallKitError {}
-export class StoreError extends RecallKitError {}
+export class InvalidInputError extends MemlanternError {}
+export class StoreError extends MemlanternError {}
 /** The database was made with another embedding model, so its vectors cannot be compared. */
 export class EmbedderMismatchError extends StoreError {}
 export class FactNotFoundError extends StoreError {}
 /** The fact to correct has already been corrected. The message names the current one. */
 export class FactReplacedError extends StoreError {}
-export class EmbedderError extends RecallKitError {}
+export class EmbedderError extends MemlanternError {}
 
 /** An LLM call failed after retries, or in a way that retrying cannot fix. */
-export class LlmError extends RecallKitError {
+export class LlmError extends MemlanternError {
   readonly status: number | undefined;
   constructor(message: string, status?: number) {
     super(message);
@@ -28,11 +28,11 @@ export class LlmError extends RecallKitError {
   }
 }
 /** The daily request budget is used up. Safe to resume after the next UTC midnight. */
-export class LlmBudgetError extends RecallKitError {}
+export class LlmBudgetError extends MemlanternError {}
 /** The call would cost money beyond the cap. */
-export class LlmCostError extends RecallKitError {}
+export class LlmCostError extends MemlanternError {}
 /** The model did not return the requested JSON, even after one repair attempt. */
-export class LlmJsonError extends RecallKitError {}
+export class LlmJsonError extends MemlanternError {}
 
 /** SQLite's primary result codes that a user can do something about. */
 const SQLITE_PROBLEMS: Record<number, string> = {
@@ -46,7 +46,7 @@ const SQLITE_PROBLEMS: Record<number, string> = {
 
 /** A message that is safe to show, or undefined if the error could contain what the user wrote. */
 export function safeMessage(error: unknown): string | undefined {
-  if (error instanceof RecallKitError) return error.message;
+  if (error instanceof MemlanternError) return error.message;
   const { code, errcode } = (error ?? {}) as { code?: unknown; errcode?: unknown };
   // The lowest byte is the primary code.
   if (code === "ERR_SQLITE_ERROR" && typeof errcode === "number")

@@ -1,9 +1,9 @@
-# recallkit
+# memlantern
 
 Long-term memory for AI agents, as an MCP server. Your agent can remember facts, find them by meaning, correct
 them and forget them. Everything stays in one file on your computer.
 
-`recallkit` is a working name. The package is not published yet, so for now you run your own build.
+The package is not on npm yet, so for now you run your own build.
 
 ## Build
 
@@ -19,7 +19,7 @@ npm run build
 **Claude Code**
 
 ```bash
-claude mcp add recallkit -- node /absolute/path/to/Recall_kit/packages/server/dist/cli.js
+claude mcp add memlantern -- node /absolute/path/to/memlantern/packages/server/dist/cli.js
 ```
 
 **Claude Desktop:** Settings, Developer, Edit Config. Add this and restart the app:
@@ -27,9 +27,9 @@ claude mcp add recallkit -- node /absolute/path/to/Recall_kit/packages/server/di
 ```json
 {
   "mcpServers": {
-    "recallkit": {
+    "memlantern": {
       "command": "node",
-      "args": ["/absolute/path/to/Recall_kit/packages/server/dist/cli.js"]
+      "args": ["/absolute/path/to/memlantern/packages/server/dist/cli.js"]
     }
   }
 }
@@ -49,7 +49,7 @@ your computer unless you choose a hosted model.
 | `forget`         | Forgets a fact, or only a part of it, so that it never comes back                                                                                   |
 | `ingest`         | Learns the lasting facts of a whole conversation. Needs an LLM, see below                                                                           |
 | `search_history` | Finds messages of conversations that were added with `ingest`                                                                                       |
-| `export`         | Returns all current and replaced facts. Also the resource `recallkit://export`                                                                      |
+| `export`         | Returns all current and replaced facts. Also the resource `memlantern://export`                                                                     |
 
 Text that looks like a password or key is refused. This is a safety net, not a guarantee.
 
@@ -71,18 +71,18 @@ word only with that fact, are no longer quoted by `recall`, but `search_history`
 Set these as environment variables, in the `env` part of the client's configuration. Run with `--help` for the
 options that exist as flags too.
 
-| Variable                | Default                  | Meaning                                                                                                             |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `RECALLKIT_DB`          | `~/.recallkit/memory.db` | Database file                                                                                                       |
-| `RECALLKIT_STORE`       | `sqlite`                 | `sqlite` or `postgres`                                                                                              |
-| `RECALLKIT_PG_URL`      | none                     | For `postgres`: `postgres://user:password@host/database`                                                            |
-| `RECALLKIT_NAMESPACE`   | `default`                | Keeps separate memories apart, for example per project                                                              |
-| `RECALLKIT_EMBED`       | `local`                  | Search model: `local`, `ollama` or `openai`                                                                         |
-| `RECALLKIT_RERANK`      | `cross-encoder`          | Second look at the best results: a small local model (23 MB, downloaded once), `llm`, or `none` for faster searches |
-| `LLM_BASE_URL`          | OpenRouter               | For `ingest`: any OpenAI-style server                                                                               |
-| `LLM_MODELS`            | none                     | For `ingest`: model names, tried in order                                                                           |
-| `LLM_MAX_USD`           | `0`                      | Calls that would cost more than this in total are refused                                                           |
-| `RECALLKIT_HTTP_TOKENS` | none                     | For `--http`: `owner=token,owner2=token2`                                                                           |
+| Variable                 | Default                   | Meaning                                                                                                             |
+| ------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `MEMLANTERN_DB`          | `~/.memlantern/memory.db` | Database file                                                                                                       |
+| `MEMLANTERN_STORE`       | `sqlite`                  | `sqlite` or `postgres`                                                                                              |
+| `MEMLANTERN_PG_URL`      | none                      | For `postgres`: `postgres://user:password@host/database`                                                            |
+| `MEMLANTERN_NAMESPACE`   | `default`                 | Keeps separate memories apart, for example per project                                                              |
+| `MEMLANTERN_EMBED`       | `local`                   | Search model: `local`, `ollama` or `openai`                                                                         |
+| `MEMLANTERN_RERANK`      | `cross-encoder`           | Second look at the best results: a small local model (23 MB, downloaded once), `llm`, or `none` for faster searches |
+| `LLM_BASE_URL`           | OpenRouter                | For `ingest`: any OpenAI-style server                                                                               |
+| `LLM_MODELS`             | none                      | For `ingest`: model names, tried in order                                                                           |
+| `LLM_MAX_USD`            | `0`                       | Calls that would cost more than this in total are refused                                                           |
+| `MEMLANTERN_HTTP_TOKENS` | none                      | For `--http`: `owner=token,owner2=token2`                                                                           |
 
 `ingest` with a local Ollama model, for example: `LLM_BASE_URL=http://localhost:11434/v1` and
 `LLM_MODELS=qwen3.5-16k`. All settings are in `.env.example`.
@@ -93,10 +93,10 @@ Without any setup, the memory is one SQLite file. If you already run a Postgres 
 instead. The server needs the [pgvector](https://github.com/pgvector/pgvector) extension.
 
 ```bash
-RECALLKIT_STORE=postgres RECALLKIT_PG_URL=postgres://user:password@localhost/mydb node packages/server/dist/cli.js
+MEMLANTERN_STORE=postgres MEMLANTERN_PG_URL=postgres://user:password@localhost/mydb node packages/server/dist/cli.js
 ```
 
-- All tables are in a schema named `recallkit`. Nothing else in the database is touched.
+- All tables are in a schema named `memlantern`. Nothing else in the database is touched.
 - The first start makes the tables. If your user may not add extensions, an administrator has to run
   `create extension vector` once.
 - `purge` deletes the rows and rewrites the tables, for which it locks them for a moment. Backups and the log that the server
@@ -115,5 +115,5 @@ node packages/server/dist/cli.js --http --port 7337
 ```
 
 This serves `http://127.0.0.1:7337/mcp` for programs on this computer. To listen elsewhere, use `--host` and set
-`RECALLKIT_HTTP_TOKENS`. Each token belongs to one owner, and owners never see each other's facts. Put a proxy with
+`MEMLANTERN_HTTP_TOKENS`. Each token belongs to one owner, and owners never see each other's facts. Put a proxy with
 HTTPS in front, because the tokens are otherwise sent unencrypted.

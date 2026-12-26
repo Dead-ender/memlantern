@@ -31,7 +31,7 @@ const recorded = async (): Promise<Database> => {
 };
 const wipe = async (connect: () => Promise<Database>) => {
   const db = await connect();
-  await db.exec("drop schema if exists recallkit cascade");
+  await db.exec("drop schema if exists memlantern cascade");
   await db.close();
 };
 const places: [string, () => Promise<Database>][] = [
@@ -49,11 +49,11 @@ for (const [name, connect] of places) {
   );
 }
 if (!outside)
-  describe.skip("postgres server: set RECALLKIT_TEST_PG_URL to test one", () => undefined);
+  describe.skip("postgres server: set MEMLANTERN_TEST_PG_URL to test one", () => undefined);
 
 test("every statement on user data filters by owner and namespace, or by a row already checked", () => {
   const data = [...seen].filter((sql) =>
-    /recallkit\.(?:facts|links|messages|batches|fact_sources)/.test(sql),
+    /memlantern\.(?:facts|links|messages|batches|fact_sources)/.test(sql),
   );
   expect(data.length).toBeGreaterThan(20);
   expect(data.filter((sql) => !(/\bowner\b/.test(sql) && /\bnamespace\b/.test(sql)))).toEqual([]);
@@ -102,7 +102,7 @@ describe("postgres", () => {
     const old = await add("lives in Jaipur");
     await lite.exec(`create function public.boom() returns trigger language plpgsql as
       $$ begin if new.body = 'boom' then raise exception 'boom'; end if; return new; end $$;
-      create trigger boom before insert on recallkit.facts for each row execute function public.boom()`);
+      create trigger boom before insert on memlantern.facts for each row execute function public.boom()`);
     await expect(store.replaceFact(mina, old.id, note("boom"), await vec("boom"))).rejects.toThrow(
       "boom",
     );
@@ -137,7 +137,7 @@ describe("postgres", () => {
 
   test("very long words, and text that looks like a search command, are stored and found", async () => {
     const long = "東".repeat(3000);
-    const odd = `it's "x":* <-> a & !b \\ | ('); drop table recallkit.facts; -- $1`;
+    const odd = `it's "x":* <-> a & !b \\ | ('); drop table memlantern.facts; -- $1`;
     const [a, b] = [await add(long), await add(odd)];
     const find = async (q: string) => (await store.keyword(mina, q, 5)).map((r) => r.id);
     expect(await find(long)).toEqual([a.id]);
@@ -164,7 +164,7 @@ describe("postgres", () => {
   test("purge leaves nothing of the deleted rows in the tables", async () => {
     const size = async () => {
       const { rows } = await lite.query<{ size: number }>(
-        "select pg_relation_size('recallkit.facts') as size",
+        "select pg_relation_size('memlantern.facts') as size",
       );
       return Number(rows[0]?.size);
     };
@@ -194,12 +194,12 @@ describe("postgres", () => {
   }, 20_000);
 
   test("a database from a newer version, or without a memory, is refused and not changed", async () => {
-    await lite.exec("update recallkit.meta set value = '999' where key = 'version'");
+    await lite.exec("update memlantern.meta set value = '999' where key = 'version'");
     await expect(new PostgresStore(connect).open(META)).rejects.toThrow(/newer version/);
     await store.close();
     await wipe(connect);
     await expect(new PostgresStore(connect).open()).rejects.toThrow(/no memory yet/);
-    const { rows } = await lite.query("select 1 from pg_namespace where nspname = 'recallkit'");
+    const { rows } = await lite.query("select 1 from pg_namespace where nspname = 'memlantern'");
     expect(rows).toEqual([]);
   });
 
@@ -207,8 +207,8 @@ describe("postgres", () => {
     const tea = await add("likes tea");
     await store.addMessages(mina, [{ role: "user", text: "tea please" }], "b");
     await store.close();
-    await lite.exec(`alter table recallkit.messages drop column quiet, drop column day;
-      update recallkit.meta set value = '1' where key = 'version'`);
+    await lite.exec(`alter table memlantern.messages drop column quiet, drop column day;
+      update memlantern.meta set value = '1' where key = 'version'`);
     store = new PostgresStore(connect);
     await store.open(META);
     expect((await store.exportAll(mina)).map((f) => f.id)).toEqual([tea.id]);

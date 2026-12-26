@@ -1,5 +1,5 @@
+import { type ChatAnswer, type ChatMessage, LlmError } from "@memlantern/core";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { type ChatAnswer, type ChatMessage, LlmError } from "@recallkit/core";
 import type { Model } from "../model.ts";
 import { callTool } from "../systems/connect.ts";
 

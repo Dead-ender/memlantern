@@ -32,18 +32,18 @@ const list = (value: string) =>
     .filter(Boolean);
 
 const Env = z.object({
-  RECALLKIT_STORE: z.enum(["sqlite", "postgres"]).default("sqlite"),
-  RECALLKIT_DB: z.string().optional(),
-  RECALLKIT_PG_URL: z.string().optional(),
-  RECALLKIT_OWNER: z.string().default("local"),
-  RECALLKIT_NAMESPACE: z.string().default("default"),
-  RECALLKIT_EMBED: z.enum(["local", "ollama", "openai"]).default("local"),
-  RECALLKIT_EMBED_MODEL: z.string().optional(),
-  RECALLKIT_EMBED_URL: z.url({ protocol: /^https?$/ }).optional(),
-  RECALLKIT_EMBED_API_KEY: z.string().optional(),
-  RECALLKIT_MODELS_DIR: z.string().optional(),
-  RECALLKIT_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("cross-encoder"),
-  RECALLKIT_RETRIEVERS: z
+  MEMLANTERN_STORE: z.enum(["sqlite", "postgres"]).default("sqlite"),
+  MEMLANTERN_DB: z.string().optional(),
+  MEMLANTERN_PG_URL: z.string().optional(),
+  MEMLANTERN_OWNER: z.string().default("local"),
+  MEMLANTERN_NAMESPACE: z.string().default("default"),
+  MEMLANTERN_EMBED: z.enum(["local", "ollama", "openai"]).default("local"),
+  MEMLANTERN_EMBED_MODEL: z.string().optional(),
+  MEMLANTERN_EMBED_URL: z.url({ protocol: /^https?$/ }).optional(),
+  MEMLANTERN_EMBED_API_KEY: z.string().optional(),
+  MEMLANTERN_MODELS_DIR: z.string().optional(),
+  MEMLANTERN_RERANK: z.enum(["none", "cross-encoder", "llm"]).default("cross-encoder"),
+  MEMLANTERN_RETRIEVERS: z
     .string()
     .default("vector,keyword,links")
     .transform(list)
@@ -106,29 +106,29 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
   for (const field of ["OWNER", "NAMESPACE"] as const) {
     try {
-      const value = e[`RECALLKIT_${field}`];
+      const value = e[`MEMLANTERN_${field}`];
       assertScope({ owner: value, namespace: value });
     } catch (error) {
       if (!(error instanceof InvalidScopeError)) throw error;
-      throw new ConfigError(`Invalid setting: RECALLKIT_${field}`);
+      throw new ConfigError(`Invalid setting: MEMLANTERN_${field}`);
     }
   }
-  if (e.RECALLKIT_STORE === "postgres" && !e.RECALLKIT_PG_URL) {
-    throw new ConfigError("RECALLKIT_STORE=postgres also needs RECALLKIT_PG_URL");
+  if (e.MEMLANTERN_STORE === "postgres" && !e.MEMLANTERN_PG_URL) {
+    throw new ConfigError("MEMLANTERN_STORE=postgres also needs MEMLANTERN_PG_URL");
   }
 
-  const llmStateDir = expand(e.LLM_STATE_DIR ?? join(home, ".recallkit", "llm"));
+  const llmStateDir = expand(e.LLM_STATE_DIR ?? join(home, ".memlantern", "llm"));
   return {
-    store: e.RECALLKIT_STORE,
-    db: expand(e.RECALLKIT_DB ?? join(home, ".recallkit", "memory.db")),
-    pgUrl: e.RECALLKIT_PG_URL,
-    owner: e.RECALLKIT_OWNER,
-    namespace: e.RECALLKIT_NAMESPACE,
-    embed: e.RECALLKIT_EMBED,
+    store: e.MEMLANTERN_STORE,
+    db: expand(e.MEMLANTERN_DB ?? join(home, ".memlantern", "memory.db")),
+    pgUrl: e.MEMLANTERN_PG_URL,
+    owner: e.MEMLANTERN_OWNER,
+    namespace: e.MEMLANTERN_NAMESPACE,
+    embed: e.MEMLANTERN_EMBED,
     ...embedConfig(e),
-    modelsDir: expand(e.RECALLKIT_MODELS_DIR ?? join(home, ".recallkit", "models")),
-    rerank: e.RECALLKIT_RERANK,
-    retrievers: [...new Set(e.RECALLKIT_RETRIEVERS)],
+    modelsDir: expand(e.MEMLANTERN_MODELS_DIR ?? join(home, ".memlantern", "models")),
+    rerank: e.MEMLANTERN_RERANK,
+    retrievers: [...new Set(e.MEMLANTERN_RETRIEVERS)],
     llmStateDir,
     llm: e.LLM_MODELS.length === 0 ? null : llmConfig(e, llmStateDir),
   };
@@ -139,23 +139,23 @@ function embedConfig(e: z.infer<typeof Env>) {
     local: ["Xenova/bge-small-en-v1.5", ""],
     ollama: ["nomic-embed-text", "http://localhost:11434"],
     openai: [undefined, undefined],
-  }[e.RECALLKIT_EMBED];
-  const embedModel = e.RECALLKIT_EMBED_MODEL ?? defaults[0];
-  const embedUrl = (e.RECALLKIT_EMBED_URL ?? defaults[1])?.replace(/\/+$/, "");
+  }[e.MEMLANTERN_EMBED];
+  const embedModel = e.MEMLANTERN_EMBED_MODEL ?? defaults[0];
+  const embedUrl = (e.MEMLANTERN_EMBED_URL ?? defaults[1])?.replace(/\/+$/, "");
   if (embedModel === undefined || embedUrl === undefined) {
     throw new ConfigError(
-      "RECALLKIT_EMBED=openai also needs RECALLKIT_EMBED_URL and RECALLKIT_EMBED_MODEL",
+      "MEMLANTERN_EMBED=openai also needs MEMLANTERN_EMBED_URL and MEMLANTERN_EMBED_MODEL",
     );
   }
   const { username, password } = new URL(embedUrl || "http://none");
   if (username || password) {
     throw new ConfigError(
-      "RECALLKIT_EMBED_URL must not contain a user name or password; use RECALLKIT_EMBED_API_KEY",
+      "MEMLANTERN_EMBED_URL must not contain a user name or password; use MEMLANTERN_EMBED_API_KEY",
     );
   }
-  const embedApiKey = e.RECALLKIT_EMBED_API_KEY;
+  const embedApiKey = e.MEMLANTERN_EMBED_API_KEY;
   if (embedApiKey && embedUrl.startsWith("http:") && !isLocalUrl(embedUrl)) {
-    throw new ConfigError("RECALLKIT_EMBED_URL must use https when an API key is set");
+    throw new ConfigError("MEMLANTERN_EMBED_URL must use https when an API key is set");
   }
   return { embedModel, embedUrl, embedApiKey };
 }

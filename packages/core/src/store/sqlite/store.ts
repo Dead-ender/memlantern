@@ -145,7 +145,7 @@ export class SqliteStore implements Store {
   #checkEmbedder(meta?: { embedModel: string; embedDim: number }): void {
     const saved = this.#db.prepare("select value from meta where key = 'embedder'").get();
     if (!meta) {
-      if (!saved) throw new StoreError("This is not a recallkit database");
+      if (!saved) throw new StoreError("This is not a memlantern database");
       this.#dim = Number(JSON.parse(String(saved.value))[1]);
       this.#makeMessageVectors();
       return;
@@ -964,7 +964,7 @@ function migrate(db: DatabaseSync): void {
   const version = Number(db.prepare("pragma user_version").get()?.user_version);
   if (version > files.length) {
     throw new StoreError(
-      "This database was made by a newer version of recallkit. Update recallkit to open it.",
+      "This database was made by a newer version of memlantern. Update memlantern to open it.",
     );
   }
   for (const [index, name] of files.entries()) {

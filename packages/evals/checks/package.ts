@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "recallkit-package-"));
+const dir = mkdtempSync(join(tmpdir(), "memlantern-package-"));
 const server = new URL("../../server", import.meta.url).pathname;
 const npm = (...args: string[]) =>
   execFileSync("npm", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
@@ -20,7 +20,7 @@ npm("install", join(dir, tarball), "--no-audit", "--no-fund");
 const size = execFileSync("du", ["-sh", join(dir, "node_modules")], { encoding: "utf8" }).split(
   "\t",
 )[0];
-const bin = join(dir, "node_modules/.bin/recallkit");
+const bin = join(dir, "node_modules/.bin/memlantern");
 const PATH = process.env.PATH ?? "";
 
 type Env = Record<string, string>;
@@ -85,8 +85,8 @@ await tryOut("sqlite", {});
 const { lite } = await startPglite();
 const postgres = await servePglite(lite);
 await tryOut("postgres", {
-  RECALLKIT_STORE: "postgres",
-  RECALLKIT_PG_URL: `postgres://postgres:x@${postgres.getServerConn()}/postgres`,
+  MEMLANTERN_STORE: "postgres",
+  MEMLANTERN_PG_URL: `postgres://postgres:x@${postgres.getServerConn()}/postgres`,
 });
 await postgres.stop();
 await lite.close();

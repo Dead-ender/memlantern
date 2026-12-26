@@ -6,7 +6,7 @@ test("works with nothing set, and has no LLM", () => {
   const config = loadConfig({ HOME: "/home/mina" });
   expect(config).toMatchObject({
     store: "sqlite",
-    db: "/home/mina/.recallkit/memory.db",
+    db: "/home/mina/.memlantern/memory.db",
     owner: "local",
     namespace: "default",
     embed: "local",
@@ -53,9 +53,9 @@ test.each([
   ["LLM_BASE_URL", "not a url"],
   ["LLM_BASE_URL", "https://user:word@api.example.com/v1"],
   ["LLM_TIMEOUT_MS", "99999999999"],
-  ["RECALLKIT_STORE", "mysql"],
-  ["RECALLKIT_RETRIEVERS", "vector,magic"],
-  ["RECALLKIT_NAMESPACE", "a\u200bb"],
+  ["MEMLANTERN_STORE", "mysql"],
+  ["MEMLANTERN_RETRIEVERS", "vector,magic"],
+  ["MEMLANTERN_NAMESPACE", "a\u200bb"],
 ])("bad %s=%s is named in the error", (name, value) => {
   const act = () => loadConfig({ LLM_MODELS: "m", [name]: value });
   expect(act).toThrow(ConfigError);
@@ -72,25 +72,25 @@ test("refuses to send a key over plain http, without repeating the key", () => {
   expect(act).not.toThrow(/topvalue/);
 });
 test("postgres needs a URL, and errors never show it", () => {
-  expect(() => loadConfig({ RECALLKIT_STORE: "postgres" })).toThrow(/RECALLKIT_PG_URL/);
+  expect(() => loadConfig({ MEMLANTERN_STORE: "postgres" })).toThrow(/MEMLANTERN_PG_URL/);
 });
 
 test("embedding defaults depend on where the model runs", () => {
-  expect(loadConfig({ RECALLKIT_EMBED: "ollama" })).toMatchObject({
+  expect(loadConfig({ MEMLANTERN_EMBED: "ollama" })).toMatchObject({
     embedModel: "nomic-embed-text",
     embedUrl: "http://localhost:11434",
   });
-  expect(() => loadConfig({ RECALLKIT_EMBED: "openai" })).toThrow(/RECALLKIT_EMBED_URL/);
+  expect(() => loadConfig({ MEMLANTERN_EMBED: "openai" })).toThrow(/MEMLANTERN_EMBED_URL/);
 });
 test("an embedding key is never sent without encryption, and never hidden in the URL", () => {
-  const env = { RECALLKIT_EMBED: "ollama", RECALLKIT_EMBED_API_KEY: "k" };
-  expect(() => loadConfig({ ...env, RECALLKIT_EMBED_URL: "http://example.com" })).toThrow(/https/);
-  expect(loadConfig({ ...env, RECALLKIT_EMBED_URL: "https://example.com/" }).embedUrl).toBe(
+  const env = { MEMLANTERN_EMBED: "ollama", MEMLANTERN_EMBED_API_KEY: "k" };
+  expect(() => loadConfig({ ...env, MEMLANTERN_EMBED_URL: "http://example.com" })).toThrow(/https/);
+  expect(loadConfig({ ...env, MEMLANTERN_EMBED_URL: "https://example.com/" }).embedUrl).toBe(
     "https://example.com",
   );
   const secret = {
-    RECALLKIT_EMBED: "ollama",
-    RECALLKIT_EMBED_URL: "http://mina:Tiger99@localhost:11434",
+    MEMLANTERN_EMBED: "ollama",
+    MEMLANTERN_EMBED_URL: "http://mina:Tiger99@localhost:11434",
   };
   expect(() => loadConfig(secret)).toThrow(ConfigError);
   expect(() => loadConfig(secret)).not.toThrow(/Tiger99/);

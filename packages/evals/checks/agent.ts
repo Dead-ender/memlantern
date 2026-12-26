@@ -4,10 +4,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type ChatMessage, LlmClient, loadConfig } from "@memlantern/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { type ChatMessage, LlmClient, loadConfig } from "@recallkit/core";
 import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 import { modelsDir } from "../src/paths.ts";
 
@@ -20,8 +20,8 @@ const lite = process.argv[2] === "postgres" ? (await startPglite()).lite : undef
 const postgres = lite && (await servePglite(lite));
 const storeEnv: Record<string, string> = postgres
   ? {
-      RECALLKIT_STORE: "postgres",
-      RECALLKIT_PG_URL: `postgres://postgres:x@${postgres.getServerConn()}/postgres`,
+      MEMLANTERN_STORE: "postgres",
+      MEMLANTERN_PG_URL: `postgres://postgres:x@${postgres.getServerConn()}/postgres`,
     }
   : {};
 const MAX_STEPS = 10;
@@ -35,8 +35,8 @@ async function session(text: string): Promise<Session> {
   const env = {
     PATH: process.env.PATH ?? "",
     HOME: dir,
-    RECALLKIT_MODELS_DIR: modelsDir,
-    RECALLKIT_EMBED: process.env.RECALLKIT_EMBED ?? "ollama",
+    MEMLANTERN_MODELS_DIR: modelsDir,
+    MEMLANTERN_EMBED: process.env.MEMLANTERN_EMBED ?? "ollama",
     ...storeEnv,
   };
   await client.connect(

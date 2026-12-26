@@ -3,7 +3,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig, openEngine } from "@recallkit/core";
+import { loadConfig, openEngine } from "@memlantern/core";
 import { modelsDir } from "../src/paths.ts";
 import { conversations } from "./ingest-conversations.ts";
 
@@ -22,8 +22,8 @@ for (const [i, { name, parts, want, never, recall }] of chosen.entries()) {
     loadConfig({
       ...process.env,
       HOME: dir,
-      RECALLKIT_MODELS_DIR: modelsDir,
-      RECALLKIT_DB: join(dir, `${i}.db`),
+      MEMLANTERN_MODELS_DIR: modelsDir,
+      MEMLANTERN_DB: join(dir, `${i}.db`),
     }),
     (warning) => console.log("  warning:", warning),
   );

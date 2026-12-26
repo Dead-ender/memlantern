@@ -1,4 +1,4 @@
-import type { ChatRequest } from "@recallkit/core";
+import type { ChatRequest } from "@memlantern/core";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { fromWire, Model, openProxy } from "../src/model.ts";

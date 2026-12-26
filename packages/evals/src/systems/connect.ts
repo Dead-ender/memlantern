@@ -17,7 +17,7 @@ export async function spawnServer(
   at?: string,
 ): Promise<Client> {
   mkdirSync(home, { recursive: true });
-  const client = new Client({ name: "recallkit-evals", version: "0" });
+  const client = new Client({ name: "memlantern-evals", version: "0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: at ? ["--import", clock, ...args] : args,

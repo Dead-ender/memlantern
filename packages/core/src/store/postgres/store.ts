@@ -37,8 +37,8 @@ const quotable = (opts?: SearchOptions) =>
       ? ""
       : // "array" is calculated once, not again for every message.
         `and f.num <> all(array(
-          select src.message_num from recallkit.facts o
-          join recallkit.fact_sources src on src.fact_num = o.num
+          select src.message_num from memlantern.facts o
+          join memlantern.fact_sources src on src.fact_num = o.num
           where o.owner = $1 and o.namespace = $2 and o.state = 'replaced'
         ))`
   }`;
@@ -127,7 +127,7 @@ export class PostgresStore implements Store {
   #write<T>(scope: Scope, work: (sql: Sql) => Promise<T>): Promise<T> {
     return this.#db.transaction(async (sql) => {
       await sql.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        JSON.stringify(["recallkit", scope.owner, scope.namespace]),
+        JSON.stringify(["memlantern", scope.owner, scope.namespace]),
       ]);
       return work(sql);
     });
@@ -154,9 +154,9 @@ export class PostgresStore implements Store {
     const now = this.#now();
     const words = wordsOf(`${fact.subject} ${fact.body}`);
     const { rows } = await sql.query(
-      `insert into recallkit.facts as f (id, owner, namespace, session, subject, body, same_key, kind, replaces,
+      `insert into memlantern.facts as f (id, owner, namespace, session, subject, body, same_key, kind, replaces,
          origin, created_at, words, size, embedding)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, recallkit.to_words($12), $13, $14::vector)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, memlantern.to_words($12), $13, $14::vector)
        returning f.num, ${FACT}`,
       [
         uuidv7(now),
@@ -183,8 +183,8 @@ export class PostgresStore implements Store {
   async #addSources(sql: Sql, scope: Scope, factNum: unknown, messageIds: string[]) {
     if (messageIds.length === 0) return;
     await sql.query(
-      `insert into recallkit.fact_sources (fact_num, message_num)
-       select $1, num from recallkit.messages where id = any($2) and owner = $3 and namespace = $4
+      `insert into memlantern.fact_sources (fact_num, message_num)
+       select $1, num from memlantern.messages where id = any($2) and owner = $3 and namespace = $4
        on conflict do nothing`,
       [factNum, messageIds, scope.owner, scope.namespace],
     );
@@ -192,15 +192,15 @@ export class PostgresStore implements Store {
 
   async #hideSources(sql: Sql, scope: Scope, factNums: unknown[]): Promise<void> {
     await sql.query(
-      `update recallkit.messages set hidden = true where owner = $1 and namespace = $2
-       and num in (select message_num from recallkit.fact_sources where fact_num = any($3))`,
+      `update memlantern.messages set hidden = true where owner = $1 and namespace = $2
+       and num in (select message_num from memlantern.fact_sources where fact_num = any($3))`,
       [scope.owner, scope.namespace, factNums],
     );
   }
 
   async #same(sql: Sql, scope: Scope, subject: string, body: string): Promise<Fact | null> {
     const { rows } = await sql.query(
-      `select ${FACT} from recallkit.facts f where ${IN_SCOPE} and ${SAME_KEY(4)} and f.state = 'current'
+      `select ${FACT} from memlantern.facts f where ${IN_SCOPE} and ${SAME_KEY(4)} and f.state = 'current'
        order by f.num limit 1`,
       [...inScope(scope), sameKey(subject, body)],
     );
@@ -239,7 +239,7 @@ export class PostgresStore implements Store {
     const text = this.#vector(vector);
     return this.#write(scope, async (sql) => {
       const { rows } = await sql.query(
-        `select f.num, f.state, f.session from recallkit.facts f where ${IN_SCOPE} and f.id = $4`,
+        `select f.num, f.state, f.session from memlantern.facts f where ${IN_SCOPE} and f.id = $4`,
         [...inScope(scope), oldId],
       );
       const [old] = rows;
@@ -257,7 +257,7 @@ export class PostgresStore implements Store {
         );
       }
       await sql.query(
-        "update recallkit.facts set state = 'replaced' where num = $1 and owner = $2 and namespace = $3",
+        "update memlantern.facts set state = 'replaced' where num = $1 and owner = $2 and namespace = $3",
         [old.num, scope.owner, scope.namespace],
       );
       const session = old.session === null ? null : String(old.session);
@@ -270,9 +270,9 @@ export class PostgresStore implements Store {
   async #latest(sql: Sql, scope: Scope, id: string): Promise<string | undefined> {
     const { rows } = await sql.query(
       `with recursive newer (id, state) as (
-         select id, state from recallkit.facts where replaces = $1 and owner = $2 and namespace = $3
+         select id, state from memlantern.facts where replaces = $1 and owner = $2 and namespace = $3
          union
-         select f.id, f.state from recallkit.facts f join newer n on f.replaces = n.id
+         select f.id, f.state from memlantern.facts f join newer n on f.replaces = n.id
          where f.owner = $2 and f.namespace = $3
        ) select id from newer where state = 'current'`,
       [id, scope.owner, scope.namespace],
@@ -290,7 +290,7 @@ export class PostgresStore implements Store {
   ): Promise<Fact | undefined> {
     const { owner, namespace } = scope;
     const { rows } = await sql.query(
-      `select f.num, f.id from recallkit.facts f where f.owner = $1 and f.namespace = $2
+      `select f.num, f.id from memlantern.facts f where f.owner = $1 and f.namespace = $2
        and f.session is not distinct from $3 and ${SAME_KEY(4)} and f.state = 'current' order by f.num limit 1`,
       [owner, namespace, session, sameKey(fact.subject, fact.body)],
     );
@@ -300,17 +300,17 @@ export class PostgresStore implements Store {
     // They cannot overlap: a fact is replaced only once.
     await sql.query(
       `with recursive older (id, replaces) as (
-         select id, replaces from recallkit.facts where id = $1 and owner = $2 and namespace = $3
+         select id, replaces from memlantern.facts where id = $1 and owner = $2 and namespace = $3
          union
-         select f.id, f.replaces from recallkit.facts f join older o on f.id = o.replaces
+         select f.id, f.replaces from memlantern.facts f join older o on f.id = o.replaces
          where f.owner = $2 and f.namespace = $3
-       ) update recallkit.facts set replaces = $4
+       ) update memlantern.facts set replaces = $4
          where owner = $2 and namespace = $3 and id = (select id from older where replaces is null)`,
       [row.id, owner, namespace, oldId],
     );
     await this.#addSources(sql, scope, row.num, fact.sources ?? []);
     const saved = await sql.query(
-      `select ${FACT} from recallkit.facts f where f.num = $1 and f.owner = $2 and f.namespace = $3`,
+      `select ${FACT} from memlantern.facts f where f.num = $1 and f.owner = $2 and f.namespace = $3`,
       [row.num, owner, namespace],
     );
     return toFact(saved.rows[0] as SqlRow);
@@ -323,7 +323,7 @@ export class PostgresStore implements Store {
   async findForgotten(scope: Scope, subject: string, body: string): Promise<Fact | null> {
     if (await this.#same(this.#db, scope, subject, body)) return null;
     const { rows } = await this.#db.query(
-      `select ${FACT} from recallkit.facts f where f.owner = $1 and f.namespace = $2 and ${SAME_KEY(3)}
+      `select ${FACT} from memlantern.facts f where f.owner = $1 and f.namespace = $2 and ${SAME_KEY(3)}
        and f.state = 'forgotten' order by f.forgotten_at desc, f.num desc limit 1`,
       [scope.owner, scope.namespace, sameKey(subject, body)],
     );
@@ -336,7 +336,7 @@ export class PostgresStore implements Store {
 
   async #find(sql: Sql, scope: Scope, id: string): Promise<Fact | null> {
     const { rows } = await sql.query(
-      `select ${FACT} from recallkit.facts f where f.id = $1 and f.owner = $2 and f.namespace = $3`,
+      `select ${FACT} from memlantern.facts f where f.id = $1 and f.owner = $2 and f.namespace = $3`,
       [id, scope.owner, scope.namespace],
     );
     return rows[0] ? toFact(rows[0]) : null;
@@ -345,7 +345,7 @@ export class PostgresStore implements Store {
   async addSources(scope: Scope, factId: string, messageIds: string[]): Promise<void> {
     await this.#write(scope, async (sql) => {
       const { rows } = await sql.query(
-        "select num, state from recallkit.facts where id = $1 and owner = $2 and namespace = $3",
+        "select num, state from memlantern.facts where id = $1 and owner = $2 and namespace = $3",
         [factId, scope.owner, scope.namespace],
       );
       const [fact] = rows;
@@ -357,9 +357,9 @@ export class PostgresStore implements Store {
 
   async saidAt(scope: Scope, ids: string[]): Promise<Record<string, string>> {
     const { rows } = await this.#db.query(
-      `select f.id, coalesce(max(m.at), f.created_at) as said from recallkit.facts f
-       left join recallkit.fact_sources fs on fs.fact_num = f.num
-       left join recallkit.messages m on m.num = fs.message_num
+      `select f.id, coalesce(max(m.at), f.created_at) as said from memlantern.facts f
+       left join memlantern.fact_sources fs on fs.fact_num = f.num
+       left join memlantern.messages m on m.num = fs.message_num
        where ${IN_SCOPE} and f.id = any($4) group by f.id, f.created_at`,
       [...inScope(scope), ids],
     );
@@ -378,7 +378,7 @@ export class PostgresStore implements Store {
   async #quiet(sql: Sql, scope: Scope, nums: unknown[]): Promise<void> {
     const { owner, namespace } = scope;
     const { rows } = await sql.query(
-      `select subject, body from recallkit.facts where owner = $1 and namespace = $2 and num = any($3)`,
+      `select subject, body from memlantern.facts where owner = $1 and namespace = $2 and num = any($3)`,
       [owner, namespace, nums],
     );
     for (const { body } of rows) {
@@ -387,10 +387,10 @@ export class PostgresStore implements Store {
         .filter((words) => words.length > 0);
       if (all.length === 0) continue;
       await sql.query(
-        `update recallkit.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
+        `update memlantern.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
            and not exists (
              select 1 from jsonb_array_elements($3::jsonb) as term
-             where not m.words @@ recallkit.to_term(array(select jsonb_array_elements_text(term)))
+             where not m.words @@ memlantern.to_term(array(select jsonb_array_elements_text(term)))
            )`,
         [owner, namespace, JSON.stringify(all)],
       );
@@ -400,11 +400,11 @@ export class PostgresStore implements Store {
       .filter((words) => words.length > 0);
     for (const words of terms)
       await sql.query(
-        `update recallkit.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
-           and m.words @@ recallkit.to_term($3::text[])
+        `update memlantern.messages m set quiet = true where m.owner = $1 and m.namespace = $2 and not m.quiet
+           and m.words @@ memlantern.to_term($3::text[])
            and not exists (
-             select 1 from recallkit.facts f where f.owner = $1 and f.namespace = $2
-               and f.state = 'current' and f.words @@ recallkit.to_term($3::text[])
+             select 1 from memlantern.facts f where f.owner = $1 and f.namespace = $2
+               and f.state = 'current' and f.words @@ memlantern.to_term($3::text[])
            )`,
         [owner, namespace, words],
       );
@@ -449,20 +449,20 @@ export class PostgresStore implements Store {
     // "asked": earlier versions go too. The same words can also be stored a second time as something outdated.
     const { rows } = await sql.query(
       `with recursive older (num, replaces, same_key) as (
-         select num, replaces, same_key from recallkit.facts where id = $1 and owner = $2 and namespace = $3
+         select num, replaces, same_key from memlantern.facts where id = $1 and owner = $2 and namespace = $3
          union
-         select f.num, f.replaces, f.same_key from recallkit.facts f join older o on f.id = o.replaces
+         select f.num, f.replaces, f.same_key from memlantern.facts f join older o on f.id = o.replaces
          where f.owner = $2 and f.namespace = $3 and $4
        )
        select num from older
        union
-       select num from recallkit.facts where owner = $2 and namespace = $3 and state = 'replaced'
+       select num from memlantern.facts where owner = $2 and namespace = $3 and state = 'replaced'
          and md5(same_key) in (select md5(same_key) from older) and same_key in (select same_key from older)`,
       [id, owner, namespace, why === "asked"],
     );
     const nums = rows.map((row) => row.num);
     await sql.query(
-      `update recallkit.facts set state = 'forgotten', forgotten_at = coalesce(forgotten_at, $4),
+      `update memlantern.facts set state = 'forgotten', forgotten_at = coalesce(forgotten_at, $4),
          forgotten_why = coalesce(forgotten_why, $5)
        where owner = $1 and namespace = $2 and num = any($3)`,
       [owner, namespace, nums, new Date(this.#now()).toISOString(), why],
@@ -475,11 +475,11 @@ export class PostgresStore implements Store {
     const { owner, namespace } = scope;
     const purged = await this.#write(scope, async (sql) => {
       await sql.query(
-        "delete from recallkit.messages where owner = $1 and namespace = $2 and hidden",
+        "delete from memlantern.messages where owner = $1 and namespace = $2 and hidden",
         [owner, namespace],
       );
       const { count } = await sql.query(
-        "delete from recallkit.facts where owner = $1 and namespace = $2 and state = 'forgotten'",
+        "delete from memlantern.facts where owner = $1 and namespace = $2 and state = 'forgotten'",
         [owner, namespace],
       );
       return count;
@@ -488,7 +488,7 @@ export class PostgresStore implements Store {
     // Even with nothing to delete: an earlier purge may have been interrupted before this step.
     try {
       for (const table of ["facts", "messages", "links", "fact_sources"])
-        await this.#db.exec(`vacuum full recallkit.${table}`);
+        await this.#db.exec(`vacuum full memlantern.${table}`);
     } catch {
       throw new StoreError(
         "The forgotten facts are deleted, but Postgres could not clean its files. Run purge again as the owner of the tables, while no other program uses them.",
@@ -505,7 +505,7 @@ export class PostgresStore implements Store {
   ): Promise<Ranked[]> {
     // Exact, within the scope. An index would search first and filter later, and could miss facts.
     const { rows } = await this.#db.query(
-      `select f.id, f.embedding <=> $4::vector as distance from recallkit.facts f
+      `select f.id, f.embedding <=> $4::vector as distance from memlantern.facts f
        where ${IN_SCOPE} and ${opts?.onlyForgotten ? "f.state = 'forgotten'" : states(opts)}
        order by distance, f.num limit $5`,
       [...inScope(scope), this.#vector(vector), n],
@@ -529,7 +529,7 @@ export class PostgresStore implements Store {
     const texts = vectors.map((vector) => this.#vector(vector));
     if (ids.length === 0) return;
     await this.#db.query(
-      `update recallkit.messages m set embedding = v.vector::vector
+      `update memlantern.messages m set embedding = v.vector::vector
        from unnest($3::text[], $4::text[]) as v (id, vector)
        where m.owner = $1 and m.namespace = $2 and m.id = v.id and m.embedding is null`,
       [scope.owner, scope.namespace, ids, texts],
@@ -553,7 +553,7 @@ export class PostgresStore implements Store {
     opts?: SearchOptions,
   ): Promise<Ranked[]> {
     const { rows } = await this.#db.query(
-      `select f.id, f.embedding <=> $4::vector as distance from recallkit.messages f
+      `select f.id, f.embedding <=> $4::vector as distance from memlantern.messages f
        where ${IN_SCOPE} and f.embedding is not null and ${quotable(opts)}
        order by distance, f.num limit $5`,
       [...inScope(scope), this.#vector(vector), n],
@@ -565,14 +565,14 @@ export class PostgresStore implements Store {
     const { rows } = await this.#db.query(
       `select f.id, f.session, f.role, f.text, f.at, f.day, f.batch_key, f.position
        from unnest($4::text[]) with ordinality as s (id, place)
-       join recallkit.messages f on f.id = s.id
+       join memlantern.messages f on f.id = s.id
        where ${IN_SCOPE} and ${quotable(opts)} order by s.place`,
       [...inScope(scope), [...new Set(ids)]],
     );
     const next = await this.#db.query(
       `select f.id, f.session, f.role, f.text, f.at, f.day, s.place
        from unnest($4::text[], $5::int[]) with ordinality as s (batch_key, position, place)
-       join recallkit.messages f on f.batch_key = s.batch_key and f.position = s.position
+       join memlantern.messages f on f.batch_key = s.batch_key and f.position = s.position
        where ${IN_SCOPE} and ${quotable(opts)}`,
       [
         ...inScope(scope),
@@ -604,13 +604,13 @@ export class PostgresStore implements Store {
       // "materialized": calculated once. Otherwise Postgres may do it again for every row.
       `with terms as materialized (
          -- \`word\` only for terms of a single word.
-         select distinct recallkit.to_term(list) as term,
-           case when cardinality(list) = 1 then recallkit.stem(list[1]) end as word
+         select distinct memlantern.to_term(list) as term,
+           case when cardinality(list) = 1 then memlantern.stem(list[1]) end as word
          from jsonb_array_elements($4::jsonb), lateral (
            select array(select jsonb_array_elements_text(value)) as list
          ) as cut
        ), scoped as materialized (
-         select f.num, f.words, f.size from recallkit.${table} f where ${IN_SCOPE} and ${where}
+         select f.num, f.words, f.size from memlantern.${table} f where ${IN_SCOPE} and ${where}
        ), totals as materialized (
          select count(*)::float8 as n, greatest(avg(size), 1)::float8 as size from scoped
        ), hits as materialized (
@@ -628,7 +628,7 @@ export class PostgresStore implements Store {
          from hits h join found f on f.term = h.term cross join totals t
          group by h.num order by score desc, h.num limit $5
        )
-       select ${columns}, b.score from best b join recallkit.${table} f on f.num = b.num
+       select ${columns}, b.score from best b join memlantern.${table} f on f.num = b.num
        where ${IN_SCOPE} order by b.score desc, f.num`,
       [...inScope(scope), JSON.stringify(terms), n],
     );
@@ -641,11 +641,11 @@ export class PostgresStore implements Store {
       `with seeds as materialized (
          select id, place from unnest($4::text[]) with ordinality as s (id, place)
        ), near as materialized (
-         select l.to_fact as id, s.place from seeds s join recallkit.links l on l.from_fact = s.id
+         select l.to_fact as id, s.place from seeds s join memlantern.links l on l.from_fact = s.id
          union all
-         select l.from_fact, s.place from seeds s join recallkit.links l on l.to_fact = s.id
+         select l.from_fact, s.place from seeds s join memlantern.links l on l.to_fact = s.id
        )
-       select f.id, min(near.place) - 1 as seed from near join recallkit.facts f on f.id = near.id
+       select f.id, min(near.place) - 1 as seed from near join memlantern.facts f on f.id = near.id
        where ${IN_SCOPE} and ${states(opts)} group by f.id, f.num order by seed, f.num limit $5`,
       [...inScope(scope), ids, n],
     );
@@ -655,7 +655,7 @@ export class PostgresStore implements Store {
   async facts(scope: Scope, ids: string[], opts?: { includeAll?: boolean }): Promise<Fact[]> {
     const { rows } = await this.#db.query(
       `select ${FACT} from unnest($4::text[]) with ordinality as s (id, place)
-       join recallkit.facts f on f.id = s.id
+       join memlantern.facts f on f.id = s.id
        where ${IN_SCOPE} ${opts?.includeAll ? "" : "and f.state = 'current'"} order by s.place`,
       [...inScope(scope), [...new Set(ids)]],
     );
@@ -668,12 +668,12 @@ export class PostgresStore implements Store {
       for (const { from, to, label } of links) {
         const now = this.#now();
         const visible = await sql.query(
-          `select f.id from recallkit.facts f where ${IN_SCOPE} and f.id = any($4) and f.state = 'current'`,
+          `select f.id from memlantern.facts f where ${IN_SCOPE} and f.id = any($4) and f.state = 'current'`,
           [...inScope(scope), [from, to]],
         );
         if (visible.rows.length !== 2) continue;
         const { count } = await sql.query(
-          `insert into recallkit.links (id, owner, namespace, from_fact, to_fact, label, created_at)
+          `insert into memlantern.links (id, owner, namespace, from_fact, to_fact, label, created_at)
            values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing`,
           [uuidv7(now), scope.owner, scope.namespace, from, to, label, new Date(now).toISOString()],
         );
@@ -689,8 +689,8 @@ export class PostgresStore implements Store {
         ? ""
         : `and ${f}.state <> 'forgotten' and (${f}.session is null or ${f}.session = $3)`;
     const { rows } = await this.#db.query(
-      `select l.from_fact, l.to_fact, l.label from recallkit.links l
-       join recallkit.facts a on a.id = l.from_fact join recallkit.facts b on b.id = l.to_fact
+      `select l.from_fact, l.to_fact, l.label from memlantern.links l
+       join memlantern.facts a on a.id = l.from_fact join memlantern.facts b on b.id = l.to_fact
        where l.owner = $1 and l.namespace = $2 ${shown("a")} ${shown("b")} order by l.id collate "C"`,
       opts?.audit ? [scope.owner, scope.namespace] : inScope(scope),
     );
@@ -713,9 +713,9 @@ export class PostgresStore implements Store {
       for (const [position, message] of messages.entries()) {
         const words = wordsOf(message.text);
         await sql.query(
-          `insert into recallkit.messages (id, owner, namespace, session, role, text, at, day, batch_key, position,
+          `insert into memlantern.messages (id, owner, namespace, session, role, text, at, day, batch_key, position,
              hidden, words, size)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, recallkit.to_words($12), $13) on conflict do nothing`,
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, memlantern.to_words($12), $13) on conflict do nothing`,
           [
             uuidv7(now),
             owner,
@@ -734,7 +734,7 @@ export class PostgresStore implements Store {
         );
       }
       const { rows } = await sql.query(
-        `select id, session, role, text, at, day from recallkit.messages
+        `select id, session, role, text, at, day from memlantern.messages
          where owner = $1 and namespace = $2 and batch_key = $3 order by position`,
         [owner, namespace, batchKey],
       );
@@ -745,7 +745,7 @@ export class PostgresStore implements Store {
   async hidden(scope: Scope, messages: NewMessage[]): Promise<boolean[]> {
     const { rows } = await this.#db.query(
       `select exists (
-         select 1 from recallkit.messages m where m.owner = $1 and m.namespace = $2 and m.hidden
+         select 1 from memlantern.messages m where m.owner = $1 and m.namespace = $2 and m.hidden
          and md5(m.text) = md5(said.text) and m.text = said.text and m.role = said.role
          and (said.at is null or m.at = said.at)
        ) as found
@@ -764,17 +764,17 @@ export class PostgresStore implements Store {
       // Only the newest message counts, even if its words cannot be shown. An older one may say what was true
       // before: a conversation that is added late is linked to the fact that is true now.
       `with picked as materialized (
-         select f.num, f.id from recallkit.facts f where ${IN_SCOPE} and f.id = any($4)
+         select f.num, f.id from memlantern.facts f where ${IN_SCOPE} and f.id = any($4)
        ), newest as materialized (
          select p.id as fact, m.* from picked p cross join lateral (
-           select m.* from recallkit.fact_sources fs join recallkit.messages m on m.num = fs.message_num
+           select m.* from memlantern.fact_sources fs join memlantern.messages m on m.num = fs.message_num
            where fs.fact_num = p.num order by m.at desc, m.num desc limit 1
          ) as m
        )
        select m.fact, m.id, m.session, m.role, m.text, m.at, m.day from newest m
        where m.owner = $1 and m.namespace = $2 and (m.session is null or m.session = $3) and not m.hidden
          and not exists (
-           select 1 from recallkit.fact_sources other join recallkit.facts o on o.num = other.fact_num
+           select 1 from memlantern.fact_sources other join memlantern.facts o on o.num = other.fact_num
            where other.message_num = m.num
              and (o.state = 'forgotten' or (o.state = 'replaced' and not $5))
          )`,
@@ -785,7 +785,7 @@ export class PostgresStore implements Store {
 
   async batch(scope: Scope, key: string): Promise<SavedBatch | null> {
     const { rows } = await this.#db.query(
-      `select added, replaced, links, digest, prompts from recallkit.batches
+      `select added, replaced, links, digest, prompts from memlantern.batches
        where owner = $1 and namespace = $2 and batch_key = $3`,
       [scope.owner, scope.namespace, key],
     );
@@ -803,7 +803,7 @@ export class PostgresStore implements Store {
 
   async saveBatch(scope: Scope, key: string, result: SavedBatch): Promise<void> {
     await this.#db.query(
-      `insert into recallkit.batches (owner, namespace, batch_key, added, replaced, links, digest, prompts, created_at)
+      `insert into memlantern.batches (owner, namespace, batch_key, added, replaced, links, digest, prompts, created_at)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        on conflict (owner, namespace, batch_key) do update set added = excluded.added,
          replaced = excluded.replaced, links = excluded.links, digest = excluded.digest,
@@ -825,11 +825,11 @@ export class PostgresStore implements Store {
   async exportAll(scope: Scope, opts?: ExportOptions): Promise<Fact[]> {
     const { rows } = opts?.audit
       ? await this.#db.query(
-          `select ${FACT} from recallkit.facts f where f.owner = $1 and f.namespace = $2 order by f.num`,
+          `select ${FACT} from memlantern.facts f where f.owner = $1 and f.namespace = $2 order by f.num`,
           [scope.owner, scope.namespace],
         )
       : await this.#db.query(
-          `select ${FACT} from recallkit.facts f where ${IN_SCOPE} and f.state <> 'forgotten' order by f.num`,
+          `select ${FACT} from memlantern.facts f where ${IN_SCOPE} and f.state <> 'forgotten' order by f.num`,
           inScope(scope),
         );
     return rows.map(toFact);
@@ -838,16 +838,16 @@ export class PostgresStore implements Store {
 
 /** Makes or updates the tables, and checks that the vectors fit. Returns the length of the vectors. */
 async function prepare(sql: Sql, meta?: { embedModel: string; embedDim: number }): Promise<number> {
-  const { rows } = await sql.query("select to_regclass('recallkit.meta') is not null as found");
+  const { rows } = await sql.query("select to_regclass('memlantern.meta') is not null as found");
   if (rows[0]?.found !== true) {
     if (!meta) throw new StoreError("There is no memory yet in this Postgres database");
     await makeVectors(sql);
-    await sql.exec(`create schema if not exists recallkit;
-      create table recallkit.meta (key text primary key, value text not null)`);
-    await sql.query("insert into recallkit.meta values ('version', '0')");
+    await sql.exec(`create schema if not exists memlantern;
+      create table memlantern.meta (key text primary key, value text not null)`);
+    await sql.query("insert into memlantern.meta values ('version', '0')");
   }
   const saved = new Map(
-    (await sql.query("select key, value from recallkit.meta")).rows.map((row) => [
+    (await sql.query("select key, value from memlantern.meta")).rows.map((row) => [
       String(row.key),
       String(row.value),
     ]),
@@ -857,11 +857,11 @@ async function prepare(sql: Sql, meta?: { embedModel: string; embedDim: number }
   const addMessageVectors = async (dim: number) => {
     const { rows } = await sql.query(
       `select 1 from information_schema.columns
-       where table_schema = 'recallkit' and table_name = 'messages' and column_name = 'embedding'`,
+       where table_schema = 'memlantern' and table_name = 'messages' and column_name = 'embedding'`,
     );
     if (rows.length === 0)
       await sql.exec(
-        `alter table recallkit.messages add column embedding vector(${Math.trunc(dim)})`,
+        `alter table memlantern.messages add column embedding vector(${Math.trunc(dim)})`,
       );
   };
 
@@ -875,9 +875,9 @@ async function prepare(sql: Sql, meta?: { embedModel: string; embedDim: number }
   const { embedModel, embedDim } = meta;
   const wanted = JSON.stringify([embedModel, embedDim]);
   if (embedder === undefined) {
-    await sql.query("insert into recallkit.meta values ('embedder', $1)", [wanted]);
+    await sql.query("insert into memlantern.meta values ('embedder', $1)", [wanted]);
     await sql.exec(
-      `alter table recallkit.facts add column embedding vector(${Math.trunc(embedDim)}) not null`,
+      `alter table memlantern.facts add column embedding vector(${Math.trunc(embedDim)}) not null`,
     );
   } else if (embedder !== wanted) {
     const [model, dim] = JSON.parse(embedder);
@@ -913,12 +913,12 @@ async function migrate(sql: Sql, version: number): Promise<void> {
     .sort();
   if (version > files.length) {
     throw new StoreError(
-      "This database was made by a newer version of recallkit. Update recallkit to open it.",
+      "This database was made by a newer version of memlantern. Update memlantern to open it.",
     );
   }
   for (const name of files.slice(version))
     await sql.exec(readFileSync(new URL(name, folder), "utf8"));
-  await sql.query("update recallkit.meta set value = $1 where key = 'version'", [
+  await sql.query("update memlantern.meta set value = $1 where key = 'version'", [
     String(files.length),
   ]);
 }

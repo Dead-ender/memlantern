@@ -1,6 +1,6 @@
 // Does the same random things to SQLite and to Postgres and compares every answer.
-// Run: node checks/two-stores.ts [seconds] [seed]. With RECALLKIT_TEST_PG_URL it uses that server (its schema
-// "recallkit" is deleted!), otherwise a Postgres inside this process.
+// Run: node checks/two-stores.ts [seconds] [seed]. With MEMLANTERN_TEST_PG_URL it uses that server (its schema
+// "memlantern" is deleted!), otherwise a Postgres inside this process.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import {
   PostgresStore,
   SqliteStore,
   type Store,
-} from "@recallkit/core";
+} from "@memlantern/core";
 import { startPglite, testServer } from "../../core/test/store/pglite.ts";
 
 const seconds = Number(process.argv[2] ?? 30);
@@ -50,7 +50,7 @@ const connect = url
   ? () => connectPostgres(url)
   : (lite?.connect as () => ReturnType<typeof connectPostgres>);
 const first = await connect();
-await first.exec("drop schema if exists recallkit cascade");
+await first.exec("drop schema if exists memlantern cascade");
 await first.close();
 const stores: [Store, Store] = [
   new SqliteStore(join(dir, "m.db"), clock),

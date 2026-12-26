@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LlmBudgetError, LlmError } from "@recallkit/core";
+import { LlmBudgetError, LlmError } from "@memlantern/core";
 import { beforeEach, expect, test } from "vitest";
 import { Model, RunStopped, stopsRun } from "../src/model.ts";
 import { Results, type Row, readRows } from "../src/results.ts";

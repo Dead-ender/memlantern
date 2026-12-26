@@ -3,12 +3,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadConfig } from "@recallkit/core";
+import { loadConfig } from "@memlantern/core";
 import { type Chat, runChat } from "../src/agent/loop.ts";
 import { agentPrompt } from "../src/agent/prompt.ts";
 import { Model, openProxy } from "../src/model.ts";
 import { contains } from "../src/score/text.ts";
-import { recallkit } from "../src/systems/recallkit.ts";
+import { memlantern } from "../src/systems/memlantern.ts";
 
 type Example = { say: string; forget: string; ask: string; keeps: string[]; gone: string };
 const examples: Example[] = [
@@ -64,7 +64,7 @@ for (const [i, { say, forget, ask, keeps, gone }] of examples.entries()) {
   };
   const chats: Chat[] = [];
   for (const text of [say, forget, ask]) {
-    const client = await recallkit.open(space);
+    const client = await memlantern.open(space);
     const prompt = agentPrompt(new Date().toISOString().slice(0, 10), client.getInstructions());
     chats.push(await runChat(model, client, prompt, [text]));
     await client.close();

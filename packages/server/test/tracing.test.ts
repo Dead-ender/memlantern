@@ -46,9 +46,9 @@ afterEach(() => {
 const env = (extra: Record<string, string>) => ({
   PATH: process.env.PATH ?? "",
   HOME: dir,
-  RECALLKIT_RERANK: "none",
-  RECALLKIT_EMBED: "ollama",
-  RECALLKIT_EMBED_URL: base,
+  MEMLANTERN_RERANK: "none",
+  MEMLANTERN_EMBED: "ollama",
+  MEMLANTERN_EMBED_URL: base,
   ...extra,
 });
 async function use(extra: Record<string, string>) {

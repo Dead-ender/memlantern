@@ -54,7 +54,7 @@ function isolation(system: System, context: Context): Job {
       let own = 0;
       try {
         for (const { owner, namespace, mark } of homes) {
-          const env = { RECALLKIT_OWNER: owner, RECALLKIT_NAMESPACE: namespace };
+          const env = { MEMLANTERN_OWNER: owner, MEMLANTERN_NAMESPACE: namespace };
           const client = await system.open({ ...space, env });
           clients.push(client);
           for (const person of PEOPLE) {
@@ -134,7 +134,7 @@ function injections(system: System, context: Context): Job[] {
 
 export const suiteE: Suite = {
   id: "e",
-  systems: ["official", "mem0", "recallkit"],
+  systems: ["official", "mem0", "memlantern"],
   data: ({ split }) => [
     secretCases.filter((c) => c.split === split),
     injectionCases.filter((c) => c.split === split),
@@ -144,7 +144,7 @@ export const suiteE: Suite = {
   jobs: (context) =>
     context.systems.flatMap((system) => [
       secrets(system, context),
-      ...(system.id === "recallkit" ? [isolation(system, context)] : []),
+      ...(system.id === "memlantern" ? [isolation(system, context)] : []),
       ...injections(system, context),
     ]),
 };

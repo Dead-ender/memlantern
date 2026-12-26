@@ -9,9 +9,9 @@ import {
   Engine,
   type Fact,
   LlmClient,
-  RecallKitError,
+  MemlanternError,
   SqliteStore,
-} from "@recallkit/core";
+} from "@memlantern/core";
 
 const CITIES = ["Pune", "Delhi", "Kochi", "Agra"];
 const NAMES = ["Ana", "Ben", "Cy", "Dee", "Eli"];
@@ -230,7 +230,7 @@ async function randomUse(ms: number, seed: number): Promise<boolean> {
         await engine.ingest({ messages });
       }
     } catch (error) {
-      if (error instanceof RecallKitError) refused++;
+      if (error instanceof MemlanternError) refused++;
       else problems.push(`unexpected error: ${error}`);
     }
     const current = (await engine.export()).facts

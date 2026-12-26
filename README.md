@@ -1,4 +1,4 @@
-# Recall Kit
+# Memlantern
 
 **Long-term memory for AI agents, as an MCP server, with a public benchmark that also shows where it loses.**
 
@@ -10,19 +10,19 @@ you ask. Everything stays in one file on your computer.
 _A recorded run with a small local model (Qwen 3.5 9B). Waiting times are shortened. Each chat starts empty: only the
 memory carries over._
 
-Recall Kit is a working name, and the package is not published yet. For now you run your own build.
+The package is not on npm yet. For now you run your own build.
 
 ## Results
 
 Our own runs on one laptop with a small local model (Qwen 3.5 9B), against two other open-source memories:
 
-|                                          | Official memory server | Mem0    | Recall Kit |
+|                                          | Official memory server | Mem0    | Memlantern |
 | ---------------------------------------- | ---------------------- | ------- | ---------- |
 | Agent tasks across chats (24 cases)      | 31%                    | 71%     | **93%**    |
 | Tricky cases (15 cases)                  | 22%                    | **82%** | 76%        |
 | Questions about long conversations (174) | not run                | 60%     | 61%        |
 
-The first two rows measured an earlier version. We built Recall Kit and the benchmark, so read this as a careful self-test.
+The first two rows measured an earlier version. We built Memlantern and the benchmark, so read this as a careful self-test.
 [All results](docs/RESULTS.md), with the parts where it loses, its speed and the mistakes we made.
 
 ## Install
@@ -30,8 +30,8 @@ The first two rows measured an earlier version. We built Recall Kit and the benc
 You need [Node 24](https://nodejs.org) or newer.
 
 ```bash
-git clone https://github.com/Dead-ender/Recall_kit.git
-cd Recall_kit
+git clone https://github.com/Dead-ender/memlantern.git
+cd memlantern
 npm install
 npm run build
 ```
@@ -39,7 +39,7 @@ npm run build
 **Claude Code**
 
 ```bash
-claude mcp add recallkit -- node "$PWD/packages/server/dist/cli.js"
+claude mcp add memlantern -- node "$PWD/packages/server/dist/cli.js"
 ```
 
 **Claude Desktop, Cursor and other clients** that use an `mcpServers` list:
@@ -47,9 +47,9 @@ claude mcp add recallkit -- node "$PWD/packages/server/dist/cli.js"
 ```json
 {
   "mcpServers": {
-    "recallkit": {
+    "memlantern": {
       "command": "node",
-      "args": ["/absolute/path/to/Recall_kit/packages/server/dist/cli.js"]
+      "args": ["/absolute/path/to/memlantern/packages/server/dist/cli.js"]
     }
   }
 }

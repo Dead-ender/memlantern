@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { VERSION } from "@recallkit/core";
+import { VERSION } from "@memlantern/core";
 import { z } from "zod";
 import { modelsDir } from "../paths.ts";
 import { callTool, mustCall, spawnServer } from "./connect.ts";
@@ -35,19 +35,19 @@ const spoken = ({ by, on, text, dates }: z.infer<typeof Said>) =>
   `${by} said on ${on}: "${text}"${dates ? ` [${dates.join("; ")}]` : ""}`;
 
 const settings = (space: Space): Record<string, string> => ({
-  RECALLKIT_DB: join(space.dir, "memory.db"),
-  RECALLKIT_EMBED: "ollama",
-  RECALLKIT_EMBED_URL: space.ollamaUrl,
-  RECALLKIT_MODELS_DIR: modelsDir,
-  RECALLKIT_OWNER: space.user ?? "local",
+  MEMLANTERN_DB: join(space.dir, "memory.db"),
+  MEMLANTERN_EMBED: "ollama",
+  MEMLANTERN_EMBED_URL: space.ollamaUrl,
+  MEMLANTERN_MODELS_DIR: modelsDir,
+  MEMLANTERN_OWNER: space.user ?? "local",
   LLM_BASE_URL: space.llmUrl,
   LLM_MODELS: space.model,
   LLM_TIMEOUT_MS: "900000",
   ...space.env,
 });
 
-export const recallkit: System = {
-  id: "recallkit",
+export const memlantern: System = {
+  id: "memlantern",
   version: VERSION,
   reads: ["recall", "search_history", "export"],
   accounts: true,
@@ -67,7 +67,7 @@ export const recallkit: System = {
     return found.join("\n");
   },
   async write(client, { date, messages }) {
-    // Parts that recallkit could not read cost it their facts, as they would for anyone who uses it.
+    // Parts that memlantern could not read cost it their facts, as they would for anyone who uses it.
     await mustCall(client, "ingest", {
       messages: messages.map(({ role, name, text }) => ({ role: name ?? role, text, at: date })),
     });

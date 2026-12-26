@@ -7,7 +7,7 @@ import {
   type Embedder,
   Engine,
   localEmbedder,
-} from "@recallkit/core";
+} from "@memlantern/core";
 import type { Split } from "../../datasets/types.ts";
 import { cacheDir, modelsDir } from "../paths.ts";
 import type { Context, Job, Outcome, Suite } from "./types.ts";
@@ -126,8 +126,8 @@ const KINDS: Kind[] = pgUrl ? ["sqlite", "postgres"] : ["sqlite"];
 async function pgSchema(action: "must be missing" | "drop"): Promise<void> {
   const db = await connectPostgres(pgUrl ?? "");
   try {
-    if (action === "drop") return await db.exec("drop schema if exists recallkit cascade");
-    const { rows } = await db.query("select 1 from pg_namespace where nspname = 'recallkit'");
+    if (action === "drop") return await db.exec("drop schema if exists memlantern cascade");
+    const { rows } = await db.query("select 1 from pg_namespace where nspname = 'memlantern'");
     if (rows.length > 0)
       throw new Error("The database in EVAL_PG_URL already has a memory. Use an empty one.");
   } finally {
@@ -137,7 +137,7 @@ async function pgSchema(action: "must be missing" | "drop"): Promise<void> {
 
 function job(size: number, kind: Kind, context: Context): Job {
   const cell = (config: string) => ({
-    system: "recallkit",
+    system: "memlantern",
     config,
     item: `${size} facts, ${kind}`,
     category: kind,
@@ -163,13 +163,13 @@ async function measure(
   wanted: (i: number) => boolean,
   emit: (i: number, outcome: Outcome) => void,
 ): Promise<void> {
-  const { recallkit } = await import("../systems/recallkit.ts");
+  const { memlantern } = await import("../systems/memlantern.ts");
   const embedder = await localEmbedder(MODEL, modelsDir);
   const space = context.space({
-    RECALLKIT_EMBED: "local",
-    RECALLKIT_EMBED_MODEL: MODEL,
-    RECALLKIT_STORE: kind,
-    ...(pgUrl ? { RECALLKIT_PG_URL: pgUrl } : {}),
+    MEMLANTERN_EMBED: "local",
+    MEMLANTERN_EMBED_MODEL: MODEL,
+    MEMLANTERN_STORE: kind,
+    ...(pgUrl ? { MEMLANTERN_PG_URL: pgUrl } : {}),
   });
   const file = join(space.dir, "memory.db");
   const scope = { owner: "local", namespace: "default" };
@@ -209,9 +209,9 @@ async function measure(
     await engine.close();
     // What a person waits for after opening an app: start the server, load the model, search.
     const cold = await timed(COLD_STARTS, async (i) => {
-      const client = await recallkit.open(space);
+      const client = await memlantern.open(space);
       try {
-        await recallkit.search?.(client, query(i), { limit: 5 }, context.model);
+        await memlantern.search?.(client, query(i), { limit: 5 }, context.model);
       } finally {
         await client.close();
       }
@@ -245,7 +245,7 @@ async function measure(
 
 export const suiteD: Suite = {
   id: "d",
-  systems: ["recallkit"],
+  systems: ["memlantern"],
   data: ({ split }) => [MODEL, SIZES[split], KINDS, QUERIES, RERANKED_QUERIES, WRITES, COLD_STARTS],
   jobs: (context) =>
     context.systems.length > 0

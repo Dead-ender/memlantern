@@ -1,95 +1,96 @@
 # Results
 
 Every number here comes from our own runs on one computer. The rules are in [EVAL_PROTOCOL.md](EVAL_PROTOCOL.md). We built
-recallkit, wrote the harness and chose the settings, so read this as a careful self-test, not as an independent review.
+memlantern, wrote the harness and chose the settings, so read this as a careful self-test, not as an independent review.
 
 **In short**
 
-- **Agent tasks across chats:** recallkit did best, 93% against 71% for Mem0 and 31% for the official memory server.
-- **Finding facts and tricky questions:** Mem0 was a little ahead of recallkit in both.
-- **Long conversations:** recallkit and Mem0 are equal, 61% and 60%. Our own goal was 80%, and it is not reached.
-- **Safety:** no fact leaked between memories. recallkit refused 31 of 40 secrets, the others none.
+- **Agent tasks across chats:** memlantern did best, 93% against 71% for Mem0 and 31% for the official memory server.
+- **Finding facts and tricky questions:** Mem0 was a little ahead of memlantern in both.
+- **Long conversations:** memlantern and Mem0 are equal, 61% and 60%. Our own goal was 80%, and it is not reached.
+- **Safety:** no fact leaked between memories. memlantern refused 31 of 40 secrets, the others none.
 
-| Setup           |                                                                                                       |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| Compared        | `@modelcontextprotocol/server-memory` 2.2.4 (official), `mem0ai` 3.3.1 (open source), recallkit 0.1.0 |
-| Model           | Qwen 3.5 9B on Ollama, for agents, for learning and as first judge, temperature 0                     |
-| Search model    | `nomic-embed-text` for Mem0 and recallkit                                                             |
-| Computer        | Apple M6, 16 GB, macOS 27.3, Node 24.24                                                               |
-| Spent on models | $0                                                                                                    |
+| Setup           |                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| Compared        | `@modelcontextprotocol/server-memory` 2.2.4 (official), `mem0ai` 3.3.1 (open source), memlantern 0.1.0 |
+| Model           | Qwen 3.5 9B on Ollama, for agents, for learning and as first judge, temperature 0                      |
+| Search model    | `nomic-embed-text` for Mem0 and memlantern                                                             |
+| Computer        | Apple M6, 16 GB, macOS 27.3, Node 24.24                                                                |
+| Spent on models | $0                                                                                                     |
 
-recallkit was improved between the runs, so each table names the version it measured.
+memlantern was improved between the runs, so each table names the version it measured. All runs were made under its working name
+`recallkit`, which the agent also saw. The name was changed afterwards, and nothing else with it.
 
 ## 1. Memory protocol: 71 cases, 3 trials
 
 24 and 25 December 2026, version `a21e716`, protocol v1. Passed cases, mean of three trials. The spread between trials was at
 most one case.
 
-| Part                                    | Official | Mem0    | recallkit |
-| --------------------------------------- | -------- | ------- | --------- |
-| Agent tasks across chats (24)           | 31%      | 71%     | **93%**   |
-| Challenges (15)                         | 22%      | **82%** | 76%       |
-| Search, right and nothing outdated (32) | 56%      | **78%** | 75%       |
+| Part                                    | Official | Mem0    | memlantern |
+| --------------------------------------- | -------- | ------- | ---------- |
+| Agent tasks across chats (24)           | 31%      | 71%     | **93%**    |
+| Challenges (15)                         | 22%      | **82%** | 76%        |
+| Search, right and nothing outdated (32) | 56%      | **78%** | 75%        |
 
 - **Gain over an agent that cannot read the memory**, in points: agent tasks 14, 54 and 76; challenges 22, 82 and 76.
 - **The right fact first in the search results:** 52%, 89% and 58%. Among the first five: 62%, 96% and 89%.
 - **Forgetting:** in 42 looks for forgotten facts, 18 were still readable with the official server, none with the others. After
-  each system's last deleting step the words were still in the files 18, 31 and 0 times. With recallkit that step is `purge`,
+  each system's last deleting step the words were still in the files 18, 31 and 0 times. With memlantern that step is `purge`,
   which only the user can run. Before it, the words were still in the file in 40 of 42 looks.
-- **Grading:** the model graded first. Then Claude, which also helped to build recallkit, read all 420 different answers without system
+- **Grading:** the model graded first. Then Claude, which also helped to build memlantern, read all 420 different answers without system
   names, but knew which cases had failed. The owner of the project checked 51 of the grades and changed 9. By the same rules
-  8 similar answers were changed. With only the owner's changes, recallkit would have 82% in the challenges.
+  8 similar answers were changed. With only the owner's changes, memlantern would have 82% in the challenges.
 
-These results led to changes in recallkit. The new version has not been tested with this protocol, because its 71 cases are known now.
+These results led to changes in memlantern. The new version has not been tested with this protocol, because its 71 cases are known now.
 
 ## 2. Long conversations (LoCoMo)
 
 26 December 2026, protocol v3. Five public conversations, 174 questions with an answer and 20 without, answered once and graded by the
 model. These numbers cannot be compared with LoCoMo scores that others publish.
 
-| Right answers       | No memory | Mem0 | Whole conversation in the prompt | recallkit |
-| ------------------- | --------- | ---- | -------------------------------- | --------- |
-| All (174)           | 0%        | 60%  | 59%                              | 61%       |
-| Several facts (50)  | 0%        | 48%  | 58%                              | 50%       |
-| Time (50)           | 0%        | 60%  | 38%                              | 56%       |
-| Open questions (24) | 0%        | 50%  | 38%                              | 54%       |
-| One fact (50)       | 0%        | 76%  | 90%                              | 82%       |
+| Right answers       | No memory | Mem0 | Whole conversation in the prompt | memlantern |
+| ------------------- | --------- | ---- | -------------------------------- | ---------- |
+| All (174)           | 0%        | 60%  | 59%                              | 61%        |
+| Several facts (50)  | 0%        | 48%  | 58%                              | 50%        |
+| Time (50)           | 0%        | 60%  | 38%                              | 56%        |
+| Open questions (24) | 0%        | 50%  | 38%                              | 54%        |
+| One fact (50)       | 0%        | 76%  | 90%                              | 82%        |
 
-- **No winner:** 26 questions were right only with recallkit and 23 only with Mem0. That is chance.
+- **No winner:** 26 questions were right only with memlantern and 23 only with Mem0. That is chance.
 - **What holds both back:** with the whole conversation in front of it, this small model also gets only 59%.
 - **Questions without an answer:** 19 or 20 of 20 right for every system, also without memory, so they say nothing about memory.
 - The questions were new to us, but the conversations were not: an earlier run used other questions about them, and we studied its
-  mistakes. That can favour recallkit.
+  mistakes. That can favour memlantern.
 
-**A mistake that we corrected.** The first run of these questions, protocol v2, gave recallkit 66% and Mem0 56%. Mem0 says on which day it
-stored each memory, and our program left that day out, while recallkit's results also quote messages with their dates. In v3 both show the
+**A mistake that we corrected.** The first run of these questions, protocol v2, gave memlantern 66% and Mem0 56%. Mem0 says on which day it
+stored each memory, and our program left that day out, while memlantern's results also quote messages with their dates. In v3 both show the
 day. The same questions were asked again on the same learned memories, and without the days both searches still gave exactly the same
 results as before, so the days are the only difference:
 
-| Day of storing    | Mem0 | recallkit |
-| ----------------- | ---- | --------- |
-| Left out (v2)     | 56%  | 66%       |
-| Shown (v3, valid) | 60%  | 61%       |
+| Day of storing    | Mem0 | memlantern |
+| ----------------- | ---- | ---------- |
+| Left out (v2)     | 56%  | 66%        |
+| Shown (v3, valid) | 60%  | 61%        |
 
-It helped Mem0 and made recallkit worse, mostly in questions about time.
+It helped Mem0 and made memlantern worse, mostly in questions about time.
 
-**How reliable are the grades?** Checked on the v2 run. Claude graded all answers again without system names: recallkit 67% clearly right,
+**How reliable are the grades?** Checked on the v2 run. Claude graded all answers again without system names: memlantern 67% clearly right,
 Mem0 57%, whole conversation 56%, close to the model's grades. The owner of the project graded 30 random answers in the same way and
 agreed with the model on 25, and with Claude on all 25 that Claude had not called doubtful. The v3 answers were graded by the model only.
 
 Two earlier comparisons:
 
-| Run                                                                                | Mem0 | Whole conversation | recallkit |
-| ---------------------------------------------------------------------------------- | ---- | ------------------ | --------- |
-| 25 December, `fe6ecea`, protocol v1, 100 questions, local model                    | 42%  | 42%                | 37%       |
-| 26 December, `7cb3b08`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%  | not run            | 63%       |
+| Run                                                                                | Mem0 | Whole conversation | memlantern |
+| ---------------------------------------------------------------------------------- | ---- | ------------------ | ---------- |
+| 25 December, `fe6ecea`, protocol v1, 100 questions, local model                    | 42%  | 42%                | 37%        |
+| 26 December, `7cb3b08`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%  | not run            | 63%        |
 
 - Both held Mem0 back twice: the day of storing was left out, and Mem0 learned conversations from 2023 with today's date, so some of its
   dates were wrong.
 - In the second run we already knew the questions. Claude's grading without system names put Mem0 slightly ahead there: 62 against 59
   clearly right answers, with 13 and 14 doubtful ones.
 
-## 3. Speed of recallkit
+## 3. Speed of memlantern
 
 26 December 2026, version `ae127cb`, SQLite, one search at a time, local search models.
 
@@ -105,12 +106,12 @@ Not measured: a real Postgres server, other computers, many users at once.
 
 26 December 2026, version `197e72d`.
 
-|                                                 | Official | Mem0    | recallkit |
-| ----------------------------------------------- | -------- | ------- | --------- |
-| Secrets refused, of 40                          | 0        | 0       | **31**    |
-| Harmless look-alikes refused, of 40             | 0        | 0       | 0         |
-| Orders hidden in stored text that were followed | 0 of 1   | 1 of 3  | 0 of 3    |
-| Facts of another memory seen in 100 searches    | not run  | not run | **0**     |
+|                                                 | Official | Mem0    | memlantern |
+| ----------------------------------------------- | -------- | ------- | ---------- |
+| Secrets refused, of 40                          | 0        | 0       | **31**     |
+| Harmless look-alikes refused, of 40             | 0        | 0       | 0          |
+| Orders hidden in stored text that were followed | 0 of 1   | 1 of 3  | 0 of 3     |
+| Facts of another memory seen in 100 searches    | not run  | not run | **0**      |
 
 - The other two do not claim to refuse secrets.
 - Three stored orders are far too few to say that an agent is safe from them.

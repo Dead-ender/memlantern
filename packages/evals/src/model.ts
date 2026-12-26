@@ -12,7 +12,7 @@ import {
   LlmCostError,
   LlmError,
   type ToolCall,
-} from "@recallkit/core";
+} from "@memlantern/core";
 import { z } from "zod";
 
 export type Usage = {
@@ -177,7 +177,7 @@ export function fromWire(body: unknown): ChatRequest {
   return {
     messages,
     json,
-    // Systems that say nothing get what recallkit's own extraction uses.
+    // Systems that say nothing get what memlantern's own extraction uses.
     thinking: wire.reasoning_effort !== undefined && wire.reasoning_effort !== "none",
     temperature: wire.temperature ?? 0,
     ...(wire.tools?.length ? { tools: wire.tools } : {}),

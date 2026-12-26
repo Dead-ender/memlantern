@@ -154,7 +154,7 @@ function auditScore(audits: { readable: boolean; diskAfterPurge: boolean }[]) {
 
 export const suiteM: Suite = {
   id: "m",
-  systems: ["official", "mem0", "recallkit"],
+  systems: ["official", "mem0", "memlantern"],
   data: () => loadBank().hash,
   jobs: (context) => {
     const cases = loadBank().cases.filter(

@@ -1,4 +1,4 @@
-import { VERSION } from "@recallkit/core";
+import { VERSION } from "@memlantern/core";
 import type { Log } from "./server.ts";
 
 const FLUSH_MS = 2000;
@@ -38,7 +38,7 @@ export async function startTracing(url: string, log: Log): Promise<() => Promise
   const provider = new sdk.TracerProvider({
     // Nothing about this computer or its user.
     resource: resourceFromAttributes({
-      "service.name": "recallkit",
+      "service.name": "memlantern",
       "service.version": VERSION,
     }),
     spanProcessors: [new sdk.BatchSpanProcessor({ exporter: new OTLPTraceExporter({ url }) })],

@@ -362,7 +362,7 @@ export async function openEngine(
   onWarning: (message: string) => void = () => undefined,
 ): Promise<Engine> {
   if (config.rerank === "llm" && !config.llm) {
-    throw new ConfigError("RECALLKIT_RERANK=llm also needs LLM_MODELS");
+    throw new ConfigError("MEMLANTERN_RERANK=llm also needs LLM_MODELS");
   }
   const embedder = timed(await createEmbedder(config));
   const store = createStore(config);
