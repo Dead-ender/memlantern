@@ -1,7 +1,14 @@
-# Eval protocol v1
+# Eval protocol v2
 
 How recallkit is compared with other ways to give an agent a memory. Every number can be made again with one
 command. Any change to these rules after the first `test` run gets a new version number.
+
+**Changes from v1 (2026-12-26), only in suite B.** The first test run of suite B showed weaknesses of recallkit, and its
+100 questions were studied to find the causes. So v2 asks other questions about the same conversations, twice as many for each
+category where there are enough. Every memory system now gets the same room for its results instead of the same number of
+results, because recallkit's results also quote messages and are longer. The instructions for answering are more
+exact. They, and the changes to recallkit, were chosen on the five conversations that the test does not use. All
+other suites are as in v1. Both runs are in RESULTS.md.
 
 ## Systems
 
@@ -47,11 +54,13 @@ gives the old value without the new one. Unsupported facts are counted by the mo
 Results are judged as the agent gets them. recallkit adds the original sentence to a fact that came from a
 conversation, so that sentence counts too.
 
-**B, LoCoMo.** 5 of the 10 public conversations, with 5 questions of each of the categories 1 to 4 and 4 adversarial ones per
-conversation, chosen by a fixed rule. `dev` uses the first 4 sessions of a sixth conversation, with up to 8 questions of each category. The first 10 results go to the model, without the day they were stored, and it answers, and the model
-judges the answer. `full-context` puts the whole conversation into the prompt. The official server is left out:
-learning such long conversations with an agent takes too many requests. The numbers cannot be compared with published LoCoMo
-scores.
+**B, LoCoMo.** 5 of the 10 public conversations. From each, up to 10 questions of each of the categories 1 to 4 and 4 adversarial
+ones, chosen by a fixed rule that leaves out the questions of the v1 run: 174 questions with an answer and 20 without. `dev` uses
+the first 4 sessions of a sixth conversation, with up to 8 questions of each category. Each memory system may give as many
+results as it can in one search, and the best of them that fit into 12,000 characters go to the model, without the day they were
+stored. It answers, and the model judges the answer. `full-context` puts the whole conversation into the prompt. The official
+server is left out: learning such long conversations with an agent takes too many requests. The numbers cannot be
+compared with published LoCoMo scores.
 
 **C, agent tasks.** 70 invented tasks of 2 to 4 chats, for practice only. 58 of them cover the weak spots that the first final test showed. The last answer is checked for
 words that must and must not be in it. An answer that begins with "I don't know" is wrong, unless that is the right

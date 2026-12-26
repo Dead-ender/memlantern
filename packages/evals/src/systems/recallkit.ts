@@ -71,6 +71,7 @@ export const recallkit: System = {
       messages: messages.map(({ role, name, text }) => ({ role: name ?? role, text, at: date })),
     });
   },
+  most: 20,
   async search(client, query, { limit, past, whole }) {
     const { data } = await mustCall(client, "recall", {
       query,
