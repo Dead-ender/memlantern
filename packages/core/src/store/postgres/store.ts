@@ -80,6 +80,7 @@ function toMessage(row: SqlRow): Message {
     role: String(row.role),
     text: String(row.text),
     at: String(row.at),
+    ...(row.day === null ? {} : { day: String(row.day) }),
   };
 }
 
@@ -518,7 +519,7 @@ export class PostgresStore implements Store {
   }
 
   async searchMessages(scope: Scope, query: string, n: number): Promise<Message[]> {
-    const columns = "f.id, f.session, f.role, f.text, f.at";
+    const columns = "f.id, f.session, f.role, f.text, f.at, f.day";
     return (await this.#search("messages", scope, query, n, "not f.hidden", columns)).map(
       toMessage,
     );
@@ -562,14 +563,14 @@ export class PostgresStore implements Store {
 
   async quotes(scope: Scope, ids: string[], opts?: SearchOptions): Promise<Quote[]> {
     const { rows } = await this.#db.query(
-      `select f.id, f.session, f.role, f.text, f.at, f.batch_key, f.position
+      `select f.id, f.session, f.role, f.text, f.at, f.day, f.batch_key, f.position
        from unnest($4::text[]) with ordinality as s (id, place)
        join recallkit.messages f on f.id = s.id
        where ${IN_SCOPE} and ${quotable(opts)} order by s.place`,
       [...inScope(scope), [...new Set(ids)]],
     );
     const next = await this.#db.query(
-      `select f.id, f.session, f.role, f.text, f.at, s.place
+      `select f.id, f.session, f.role, f.text, f.at, f.day, s.place
        from unnest($4::text[], $5::int[]) with ordinality as s (batch_key, position, place)
        join recallkit.messages f on f.batch_key = s.batch_key and f.position = s.position
        where ${IN_SCOPE} and ${quotable(opts)}`,
@@ -712,9 +713,9 @@ export class PostgresStore implements Store {
       for (const [position, message] of messages.entries()) {
         const words = wordsOf(message.text);
         await sql.query(
-          `insert into recallkit.messages (id, owner, namespace, session, role, text, at, batch_key, position,
+          `insert into recallkit.messages (id, owner, namespace, session, role, text, at, day, batch_key, position,
              hidden, words, size)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, recallkit.to_words($11), $12) on conflict do nothing`,
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, recallkit.to_words($12), $13) on conflict do nothing`,
           [
             uuidv7(now),
             owner,
@@ -723,6 +724,7 @@ export class PostgresStore implements Store {
             message.role,
             message.text,
             message.at ?? new Date(now).toISOString(),
+            message.day ?? null,
             batchKey,
             position,
             hide[position] ?? false,
@@ -732,7 +734,7 @@ export class PostgresStore implements Store {
         );
       }
       const { rows } = await sql.query(
-        `select id, session, role, text, at from recallkit.messages
+        `select id, session, role, text, at, day from recallkit.messages
          where owner = $1 and namespace = $2 and batch_key = $3 order by position`,
         [owner, namespace, batchKey],
       );
@@ -769,7 +771,7 @@ export class PostgresStore implements Store {
            where fs.fact_num = p.num order by m.at desc, m.num desc limit 1
          ) as m
        )
-       select m.fact, m.id, m.session, m.role, m.text, m.at from newest m
+       select m.fact, m.id, m.session, m.role, m.text, m.at, m.day from newest m
        where m.owner = $1 and m.namespace = $2 and (m.session is null or m.session = $3) and not m.hidden
          and not exists (
            select 1 from recallkit.fact_sources other join recallkit.facts o on o.num = other.fact_num

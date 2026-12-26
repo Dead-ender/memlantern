@@ -566,6 +566,21 @@ export function storeContract(
       expect((await store.searchMessages(mina, "Jaipur", 5)).map((m) => m.id)).toEqual([m2?.id]);
     });
 
+    test("messages keep the speaker's own date, wherever they are shown", async () => {
+      const said = { role: "user", text: "Agra tomorrow", at: "2026-02-01T04:00:00.000Z" };
+      const [m] = await store.addMessages(mina, [{ ...said, day: "2026-01-31" }, said], "b1");
+      const id = m?.id ?? "";
+      const a = await add(mina, "trip", "goes to Agra", { sources: [id] });
+      expect(m?.day).toBe("2026-01-31");
+      expect((await store.searchMessages(mina, "Agra", 5)).map((x) => x.day)).toEqual([
+        "2026-01-31",
+        undefined,
+      ]);
+      expect((await store.heard(mina, [a.id]))[a.id]?.day).toBe("2026-01-31");
+      const [quote] = await store.quotes(mina, [id]);
+      expect([quote?.message.day, quote?.reply?.day]).toEqual(["2026-01-31", undefined]);
+    });
+
     test("messages of a forgotten fact are recognised when they come again", async () => {
       const at = "2026-01-02T03:04:05.000Z";
       const said = { role: "user", text: "I live in Jaipur", at };

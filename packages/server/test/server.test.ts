@@ -259,6 +259,16 @@ describe("tools", () => {
     );
     expect(data(result).quotes[0].dates).toEqual(["yesterday = 2025-12-31"]);
   });
+  test("yesterday is counted from the speaker's own day", async () => {
+    const said = { role: "Mina", text: "Surfed yesterday", at: "2026-02-01T04:00:00.000Z" };
+    const message = { id: "m1", session: null, ...said, day: "2026-01-31" };
+    vi.spyOn(engine, "quotes").mockResolvedValue([{ message }]);
+    expect(text(await call("recall", { query: "surf" }))).toContain(
+      '- Mina said on 2026-01-31: "Surfed yesterday" [yesterday = 2026-01-30]',
+    );
+    vi.spyOn(engine, "searchHistory").mockResolvedValue([message]);
+    expect(text(await call("search_history", { query: "surf" }))).toContain("2026-01-31 Mina:");
+  });
   test("facts from a conversation come with their words, once, and cannot fake lines with them", async () => {
     const embedder = fakeEmbedder();
     const store = new SqliteStore(":memory:");

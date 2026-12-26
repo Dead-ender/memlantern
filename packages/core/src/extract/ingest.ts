@@ -45,8 +45,8 @@ type Options = {
 
 /** A message with what is known about its time. */
 type Said = Message & {
-  /** The speaker's own date, if given. */
-  day: string | undefined;
+  /** The speaker's own date, if a time was given. */
+  dated: string | undefined;
   /** It was certainly said after this moment. Empty if no time was given. */
   notBefore: string;
 };
@@ -187,8 +187,8 @@ class Run {
     );
     const times = kept.map((message) => timeOf(message.at));
     const messages = kept.map(({ role, text }, i) => {
-      const at = times[i]?.at;
-      return at === undefined ? { role, text } : { role, text, at };
+      const time = times[i];
+      return time ? { role, text, at: time.at, day: time.day } : { role, text, day: today() };
     });
     const { owner, namespace, session } = this.#scope;
     const digest = createHash("sha256")
@@ -197,7 +197,7 @@ class Run {
           owner,
           namespace,
           session ?? null,
-          messages.map(({ role, text, at }) => [role, text, at ?? null]),
+          messages.map(({ role, text }, i) => [role, text, times[i]?.at ?? null]),
         ]),
       )
       .digest("hex");
@@ -220,7 +220,7 @@ class Run {
     const said = stored
       .map((message, i) => ({
         ...message,
-        day: times[i]?.day,
+        dated: times[i]?.day,
         notBefore: times[i]?.notBefore ?? "",
       }))
       .filter((_, i) => !hidden[i]);
@@ -272,7 +272,8 @@ class Run {
   }
 
   async #part(all: Said[], start: number, end: number): Promise<void> {
-    const line = ({ role, day }: Said) => `${role}${day ? ` (${weekday(day)} ${day})` : ""}: `;
+    const line = ({ role, dated }: Said) =>
+      `${role}${dated ? ` (${weekday(dated)} ${dated})` : ""}: `;
     const lines = [];
     /** Numbers of the messages by people. What an assistant says is never a fact about someone. */
     const people: number[] = [];
@@ -287,7 +288,7 @@ class Run {
     }
     if (people.length === 0) return;
     // Small models miscount days, so "last Saturday" is looked up instead of worked out.
-    const days = new Set(all.slice(start, end).flatMap(({ day }) => day ?? []));
+    const days = new Set(all.slice(start, end).flatMap(({ dated }) => dated ?? []));
     if (days.size <= MAX_CALENDARS) for (const day of days) lines.push(calendar(day));
     const schema = factsSchema(people, end - start);
     let found = await this.#ask(PROMPTS.facts, lines.join("\n"), schema);
@@ -515,6 +516,13 @@ function timeOf(at: string | undefined) {
     return { day, at: time, notBefore: time };
   }
   return { day, at: `${day}T23:59:59.999Z`, notBefore: `${day}T00:00:00.000Z` };
+}
+
+/** The date on the calendar of this computer. */
+function today(): string {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
 const DAY_MS = 86_400_000;

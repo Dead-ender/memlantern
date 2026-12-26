@@ -20,7 +20,11 @@ export type Said = { role: "user" | "assistant"; name?: string; text: string };
 /** One past conversation, with the day it took place (2026-01-31). */
 export type Talk = { date: string; messages: Said[] };
 
-export type Hit = { text: string };
+export type Hit = {
+  text: string;
+  /** The day it was stored, if the system says so (2026-01-31). */
+  on?: string;
+};
 /** `whole`: all that an agent would see, also what the system adds to its `limit` best results. */
 export type SearchOptions = { limit: number; past?: boolean; whole?: boolean };
 

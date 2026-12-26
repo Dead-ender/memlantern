@@ -11,7 +11,10 @@ export type Message = {
   session: string | null;
   role: string;
   text: string;
+  /** In UTC. */
   at: string;
+  /** The date where the speaker was, which can be another one than in UTC. Older messages do not have it. */
+  day?: string;
 };
 
 export type Fact = {
