@@ -53,6 +53,11 @@ system answered once. These numbers cannot be compared with LoCoMo scores that o
 | Graded by a second AI reviewer, no names | not read  | 57%  | 56%                              | **67%**   |
 | The same, with doubtful answers as right | not read  | 69%  | 68%                              | **78%**   |
 
+**Check by a person:** the owner of the project graded 30 random answers, ten of each system, without system names or earlier grades. The
+owner agreed with the model on 25 of 30, and with the second reviewer on all 25 that it had not called doubtful. In four of the five
+disagreements the model was stricter. By the owner's grades recallkit had 9 of 10 right, Mem0 6 and the whole conversation 6: too
+few answers to compare the systems.
+
 By kind of question, graded by the model:
 
 | Kind                | Mem0 | Whole conversation | recallkit |
