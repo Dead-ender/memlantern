@@ -1,7 +1,12 @@
-# Eval protocol v2
+# Eval protocol v3
 
 How recallkit is compared with other ways to give an agent a memory. Every number can be made again with one
 command. Any change to these rules after the first `test` run gets a new version number.
+
+**Changes from v2 (2026-12-26), only suite B.** Each result of a memory system now comes with the day it was stored, if the system
+gives one. Until v1 that day meant nothing, because everything was stored on the day of the run. Since v2 it is the day of the
+conversation, but it was still left out. **This held Mem0 back in the v2 run**, because recallkit's results also quote messages with
+their dates. The questions, the rules for answering and the learned memories are the same as in v2.
 
 **Changes from v1 (2026-12-26).** In suites A and B, every conversation is now learned by a server whose clock shows the day of
 that conversation, as suite M already did. In v1 the clock showed the day of the run. Mem0 works out "next month" from it, so it
@@ -62,7 +67,7 @@ conversation, so that sentence counts too.
 **B, LoCoMo.** 5 of the 10 public conversations. From each, up to 10 questions of each of the categories 1 to 4 and 4 adversarial
 ones, chosen by a fixed rule that leaves out the questions of the v1 run: 174 questions with an answer and 20 without. `dev` uses
 the first 4 sessions of a sixth conversation, with up to 8 questions of each category. Each memory system may give as many
-results as it can in one search, and the best of them that fit into 12,000 characters go to the model, without the day they were
+results as it can in one search, and the best of them that fit into 12,000 characters go to the model, with the day they were
 stored. It answers, and the model judges the answer. `full-context` puts the whole conversation into the prompt. The official
 server is left out: learning such long conversations with an agent takes too many requests. The numbers cannot be
 compared with published LoCoMo scores.

@@ -1,7 +1,7 @@
 import type { Embedder } from "../embed/types.ts";
 import type { Reranker } from "../rerank/types.ts";
 import type { Store } from "../store/types.ts";
-import type { Fact, Scope } from "../types.ts";
+import type { Fact, Message, Scope } from "../types.ts";
 import { connect } from "./connect.ts";
 import { fuse } from "./fuse.ts";
 import { aboutTheUser } from "./person.ts";
@@ -13,7 +13,7 @@ export type Recalled = Fact & {
   foundBy: Retriever[];
   score: number;
   /** The words the fact was learned from, if it came from a conversation and they are still right. */
-  heard?: { role: string; text: string; at: string };
+  heard?: Pick<Message, "role" | "text" | "at" | "day">;
   /** What the fact that it replaced said, unless that was forgotten. */
   before?: string;
 };
@@ -109,7 +109,12 @@ export async function retrieve(
       ...fact,
       ...(message
         ? {
-            heard: { role: message.role, text: shorten(message.text, SAID_CHARS), at: message.at },
+            heard: {
+              role: message.role,
+              text: shorten(message.text, SAID_CHARS),
+              at: message.at,
+              ...(message.day === undefined ? {} : { day: message.day }),
+            },
           }
         : {}),
       ...(before === undefined ? {} : { before: shorten(before, BEFORE_CHARS) }),

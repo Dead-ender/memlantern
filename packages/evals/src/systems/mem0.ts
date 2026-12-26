@@ -5,7 +5,7 @@ import type { System } from "./types.ts";
 
 const server = fileURLToPath(new URL("./mem0-server.ts", import.meta.url));
 const installed = new URL("../../mem0/node_modules/mem0ai/package.json", import.meta.url);
-const parse = (text: string) => JSON.parse(text) as { memory: string }[];
+const parse = (text: string) => JSON.parse(text) as { memory: string; createdAt?: string }[];
 
 export const mem0: System = {
   id: "mem0",
@@ -54,7 +54,10 @@ export const mem0: System = {
   most: 100,
   async search(client, query, { limit }) {
     const { text } = await mustCall(client, "search_memories", { query, limit });
-    return parse(text).map(({ memory }) => ({ text: memory }));
+    return parse(text).map(({ memory, createdAt }) => ({
+      text: memory,
+      ...(createdAt ? { on: createdAt.slice(0, 10) } : {}),
+    }));
   },
   async storeRaw(client, fact, subject) {
     await mustCall(client, "add_raw", { text: subject ? `${subject} ${fact}` : fact });

@@ -79,6 +79,7 @@ function toMessage(row: Row): Message {
     role: String(row.role),
     text: String(row.text),
     at: String(row.at),
+    ...(row.day === null ? {} : { day: String(row.day) }),
   };
 }
 
@@ -717,8 +718,8 @@ export class SqliteStore implements Store {
       const now = this.#now();
       messages.forEach((message, position) => {
         this.#run(
-          `insert or ignore into messages (id, owner, namespace, session, role, text, at, batch_key, position, hidden)
-           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `insert or ignore into messages (id, owner, namespace, session, role, text, at, day, batch_key, position, hidden)
+           values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           uuidv7(now),
           scope.owner,
           scope.namespace,
@@ -726,13 +727,14 @@ export class SqliteStore implements Store {
           message.role,
           message.text,
           message.at ?? new Date(now).toISOString(),
+          message.day ?? null,
           batchKey,
           position,
           hide[position] ? 1 : 0,
         );
       });
       return this.#all(
-        `select id, session, role, text, at from messages
+        `select id, session, role, text, at, day from messages
          where owner = ? and namespace = ? and batch_key = ? order by position`,
         scope.owner,
         scope.namespace,
@@ -762,7 +764,7 @@ export class SqliteStore implements Store {
       // "cross join" keeps this order. SQLite would otherwise start with all messages, which took a second.
       // Only the newest message counts, even if its words cannot be shown. An older one may say what was true
       // before: a conversation that is added late is linked to the fact that is true now.
-      `select f.id as fact, m.id, m.session, m.role, m.text, m.at from json_each(?) s
+      `select f.id as fact, m.id, m.session, m.role, m.text, m.at, m.day from json_each(?) s
        cross join facts f on f.id = s.value
        cross join fact_sources fs on fs.fact_num = f.num
        cross join messages m on m.num = fs.message_num
@@ -791,7 +793,7 @@ export class SqliteStore implements Store {
     const match = ftsQuery(query);
     if (!match) return [];
     return this.#all(
-      `select f.id, f.session, f.role, f.text, f.at from messages_fts
+      `select f.id, f.session, f.role, f.text, f.at, f.day from messages_fts
        join messages f on f.num = messages_fts.rowid
        where messages_fts match ? and ${IN_SCOPE} and f.hidden = 0
        order by bm25(messages_fts), f.num limit ?`,
@@ -879,7 +881,7 @@ export class SqliteStore implements Store {
     const replaced = opts?.includeReplaced ? 1 : 0;
     const one = (where: string, ...values: SQLInputValue[]) =>
       this.#get(
-        `select f.id, f.session, f.role, f.text, f.at, f.batch_key, f.position from messages f
+        `select f.id, f.session, f.role, f.text, f.at, f.day, f.batch_key, f.position from messages f
          where ${IN_SCOPE} and ${where} and ${QUOTABLE}`,
         ...inScope(scope),
         ...values,

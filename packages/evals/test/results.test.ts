@@ -123,6 +123,23 @@ test("only missing rows are asked for again", async () => {
   results.close();
 });
 
+test("each row holds only the requests of its own item", async () => {
+  const results = new Results(base, "r1", { pins, resume: false });
+  const m = new Model("m", { chat: async () => reply, close: () => undefined }, 100);
+  const job: Job = {
+    cells: [cell("one"), cell("two"), cell("three")],
+    async work(_wanted, emit) {
+      for (const i of [0, 1, 2]) {
+        await m.chat({ messages: [] });
+        emit(i, { scores: {}, detail: {} });
+      }
+    },
+  };
+  await runJobs("c", [job], results, m, quiet);
+  expect(results.rows.map((r) => r.usage.requests)).toEqual([1, 1, 1]);
+  results.close();
+});
+
 test("repeats of one item are separate rows, asked with their own number", async () => {
   const results = new Results(base, "r1", { pins, resume: false });
   const numbers: unknown[] = [];

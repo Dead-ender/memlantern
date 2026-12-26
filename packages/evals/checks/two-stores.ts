@@ -178,6 +178,7 @@ while (Date.now() < end && !problem) {
       role: pick(["user", "assistant"]),
       text: text(),
       ...(below(2) ? { at: `2026-0${1 + below(9)}-01T00:00:00.000Z` } : {}),
+      ...(below(2) ? { day: `2026-0${1 + below(9)}-02` } : {}),
     }));
     const before = back.length;
     const key = `b${below(40)}`;

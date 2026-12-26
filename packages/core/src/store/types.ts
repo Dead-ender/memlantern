@@ -9,7 +9,7 @@ export type NewFact = {
   sources?: string[];
 };
 export type NewLink = { from: string; to: string; label: string };
-export type NewMessage = { role: string; text: string; at?: string };
+export type NewMessage = { role: string; text: string; at?: string; day?: string };
 /** What somebody said in a conversation, and the message after it, which often holds the answer. */
 export type Quote = { message: Message; reply?: Message };
 export type Ranked = { id: string; score: number };

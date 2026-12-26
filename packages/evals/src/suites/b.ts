@@ -4,12 +4,12 @@ import type { Split } from "../../datasets/types.ts";
 import type { Model } from "../model.ts";
 import { judge } from "../score/judge.ts";
 import { tokenF1 } from "../score/text.ts";
-import type { System, Talk } from "../systems/types.ts";
+import type { Hit, System, Talk } from "../systems/types.ts";
 import { during, learn } from "./learn.ts";
 import type { Context, Job, Suite } from "./types.ts";
 
 /** Characters of search results for one question, about 3,000 tokens. The same for every memory system. */
-const ROOM = 12_000;
+export const ROOM = 12_000;
 const KINDS: Record<number, string> = {
   1: "multi-hop",
   2: "time",
@@ -189,7 +189,10 @@ export function fitting(results: string[], room: number): string[] {
   return end < 0 ? results : results.slice(0, end);
 }
 
-async function answer(model: Model, c: Conversation, notes: string, question: string) {
+/** With the day in front, as in the whole conversation. Every talk is learned on its own day. */
+export const dated = ({ text, on }: Hit) => (on === undefined ? text : `[${on}] ${text}`);
+
+export async function answer(model: Model, c: Conversation, notes: string, question: string) {
   const reply = await model.chat({
     temperature: 0,
     thinking: false,
@@ -242,9 +245,7 @@ function job(c: Conversation, system: System | string, context: Context): Job {
         const options = { limit: system.most ?? 10, past: true, whole: true };
         notes = async (question) => {
           const hits = await search(client, question, options, model);
-          // No dates: the systems give the day of storing, which is not when it was said.
-          const texts = hits.map((hit) => hit.text);
-          return fitting(texts, ROOM).join("\n");
+          return fitting(hits.map(dated), ROOM).join("\n");
         };
       }
       try {

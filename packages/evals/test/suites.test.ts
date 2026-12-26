@@ -9,7 +9,7 @@ import { deviation, report, table } from "../src/report.ts";
 import type { Row } from "../src/results.ts";
 import { contains } from "../src/score/text.ts";
 import { setups, talksOf } from "../src/suites/a.ts";
-import { fitting, isoDate, pick, readLocomo, sample } from "../src/suites/b.ts";
+import { dated, fitting, isoDate, pick, readLocomo, sample } from "../src/suites/b.ts";
 import { madeFact, percentile } from "../src/suites/d.ts";
 
 const count = <T>(items: T[], key: (item: T) => string) =>
@@ -165,6 +165,8 @@ describe("LoCoMo", () => {
     expect(fitting(["aaaa", "bbbb", "cccc"], 9)).toEqual(["aaaa", "bbbb"]);
     expect(fitting(["aaaa", "bbbbbb", "c"], 8)).toEqual(["aaaa"]);
     expect(fitting([], 8)).toEqual([]);
+    expect(dated({ text: "has a cat", on: "2023-05-08" })).toBe("[2023-05-08] has a cat");
+    expect(dated({ text: "has a cat" })).toBe("has a cat");
   });
 
   test("the choice does not depend on the order of the file", () => {

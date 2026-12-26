@@ -8,6 +8,14 @@ const message = (error: unknown) =>
 
 /** Starts every system once. Those that cannot start get a row that says so, and are left out. */
 const START = { config: "", item: START_ITEM, category: "", repeat: 0 };
+/** What was used since the row before, because one job can make many rows. */
+const less = (all: Row["usage"], before: Row["usage"]): Row["usage"] => ({
+  requests: all.requests - before.requests,
+  cached: all.cached - before.cached,
+  promptTokens: all.promptTokens - before.promptTokens,
+  completionTokens: all.completionTokens - before.completionTokens,
+  overflows: all.overflows - before.overflows,
+});
 const nothing = { requests: 0, cached: 0, promptTokens: 0, completionTokens: 0, overflows: 0 };
 
 export async function startable(
@@ -67,13 +75,16 @@ export async function runJobs(
     if (stopping()) throw new RunStopped("Stopped by the user");
     model.begin(first.repeat);
     const started = performance.now();
+    let counted = model.usage;
     const save = (i: number, row: Pick<Row, "status" | "scores" | "detail"> & Partial<Row>) => {
       const id = ids[i];
       if (!id || !open.has(i)) throw new Error(`Row ${i} was not asked for`);
       // Checked before saving: a system can swallow an LLM failure and carry on with nothing.
       model.check();
       const { status, scores, detail, error } = row;
-      const usage = model.usage;
+      const all = model.usage;
+      const usage = less(all, counted);
+      counted = all;
       results.add({
         ...id,
         status,

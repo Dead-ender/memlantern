@@ -94,6 +94,11 @@ export async function connectPostgres(url: string): Promise<Database> {
     async transaction(work) {
       const client = await explained(pool.connect());
       let broken: Error | undefined;
+      // Lost between two statements: the next one fails, and that is reported. Unheard, this would end the program.
+      const lost = (reason: Error) => {
+        broken = reason;
+      };
+      client.on("error", lost);
       try {
         await explained(client.query("begin"));
         const result = await work(on(client));
@@ -106,6 +111,7 @@ export async function connectPostgres(url: string): Promise<Database> {
         });
         throw error;
       } finally {
+        client.off("error", lost);
         client.release(broken);
       }
     },

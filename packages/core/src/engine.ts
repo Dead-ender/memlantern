@@ -270,7 +270,7 @@ export class Engine {
       const { messages, session, batchKey } = check(IngestInput, input);
       if (!this.#ingester) {
         throw new ConfigError(
-          "Ingest needs an LLM. Set LLM_MODELS, and LLM_BASE_URL for a local model. See .env.example.",
+          "Ingest needs an LLM. Set LLM_MODELS, and LLM_BASE_URL for a local model. See the README.",
         );
       }
       const list = messages.map(({ at, ...rest }) => (at === undefined ? rest : { ...rest, at }));

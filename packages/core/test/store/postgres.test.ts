@@ -203,6 +203,18 @@ describe("postgres", () => {
     expect(rows).toEqual([]);
   });
 
+  test("a database from an earlier version is brought up to date and keeps everything", async () => {
+    const tea = await add("likes tea");
+    await store.addMessages(mina, [{ role: "user", text: "tea please" }], "b");
+    await store.close();
+    await lite.exec(`alter table recallkit.messages drop column quiet, drop column day;
+      update recallkit.meta set value = '1' where key = 'version'`);
+    store = new PostgresStore(connect);
+    await store.open(META);
+    expect((await store.exportAll(mina)).map((f) => f.id)).toEqual([tea.id]);
+    expect((await store.searchMessages(mina, "tea", 5)).map((m) => m.text)).toEqual(["tea please"]);
+  });
+
   test("a database without pgvector says what to do", async () => {
     await store.close();
     await wipe(connect);
@@ -224,6 +236,19 @@ describe("postgres", () => {
         ),
     });
     await expect(new PostgresStore(without).open(META)).rejects.toThrow(/pgvector/);
+  });
+
+  test("a connection that is lost between two steps of a change does not stop the program", async () => {
+    const own = await servePglite(lite);
+    const db = await connectPostgres(`postgres://postgres:x@${own.getServerConn()}/postgres`);
+    const work = db.transaction(async (sql) => {
+      await sql.query("select 1");
+      await own.stop();
+      await new Promise((done) => setTimeout(done, 100));
+      await sql.query("select 2");
+    });
+    expect(safeMessage(await work.catch((e) => e))).toMatch(/Postgres server cannot be reached/);
+    await db.close();
   });
 
   test("a lost connection fails one call, and the next one works again", async () => {

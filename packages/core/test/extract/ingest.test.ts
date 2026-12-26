@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Engine } from "../../src/engine.ts";
 import { ConfigError, InvalidInputError, LlmError } from "../../src/errors.ts";
 import { LlmClient } from "../../src/llm/client.ts";
@@ -264,6 +264,28 @@ describe("learning facts", () => {
     const van = (await engine.export()).facts.find((f) => f.body === "drives a van");
     await engine.remember({ subject: "user", fact: "drives a bus", replaces: van?.id ?? "" });
     expect(await said()).toBeUndefined();
+  });
+  test("a message keeps the day it had for the speaker, also when it is another day in London", async () => {
+    facts(fact("user", "saw Ravi", 1));
+    const at = "2026-01-31T20:00:00-08:00";
+    await engine.ingest({ messages: [{ role: "user", text: "I saw Ravi yesterday", at }] });
+    const [found] = await engine.recall({ query: "saw Ravi" });
+    expect(found?.heard).toMatchObject({ at: "2026-02-01T04:00:00.000Z", day: "2026-01-31" });
+    expect((await engine.searchHistory({ query: "Ravi" }))[0]?.day).toBe("2026-01-31");
+  });
+  test("without a time, a message was said today, as the calendar of this computer has it", async () => {
+    const zone = process.env.TZ;
+    vi.useFakeTimers({ now: new Date("2026-02-01T04:00:00Z"), toFake: ["Date"] });
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      await engine.ingest({ messages: [{ role: "user", text: "I saw Ravi yesterday" }] });
+      expect((await engine.searchHistory({ query: "Ravi" }))[0]?.day).toBe("2026-01-31");
+      expect(sent[0]?.text).not.toContain("2026");
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
   test("an older conversation does not overwrite a newer fact", async () => {
     const at = (year: number) => `${year}-01-01T00:00:00Z`;

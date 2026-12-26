@@ -6,7 +6,7 @@ import { VERSION } from "@recallkit/core";
 import { z } from "zod";
 import { modelsDir } from "../paths.ts";
 import { callTool, mustCall, spawnServer } from "./connect.ts";
-import type { Space, System } from "./types.ts";
+import type { Hit, Space, System } from "./types.ts";
 
 // From source, not from dist: dist may be in use by the person running the evals.
 const cli = fileURLToPath(new URL("../../../server/src/cli.ts", import.meta.url));
@@ -23,6 +23,7 @@ const Recall = z.object({
       subject: z.string(),
       fact: z.string(),
       state: z.string(),
+      created_at: z.string(),
       before: z.string().optional(),
       said: Said.optional(),
     }),
@@ -81,13 +82,13 @@ export const recallkit: System = {
     // As the agent sees it: words that several facts share are shown once.
     const shown = new Set<string>();
     const { facts, quotes } = Recall.parse(data);
-    const hits = facts.map(({ subject, fact, state, before, said }) => {
+    const hits: Hit[] = facts.map(({ subject, fact, state, created_at: at, before, said }) => {
       const old = state === "replaced" ? " (replaced, no longer true)" : "";
       const earlier = before === undefined ? "" : ` (before: ${before})`;
       const words = said ? ` (${spoken(said)})` : "";
       const text = `${subject}: ${fact}${old}${earlier}${shown.has(words) ? "" : words}`;
       shown.add(words);
-      return { text };
+      return { text, on: at.slice(0, 10) };
     });
     if (whole) hits.push(...(quotes ?? []).map((said) => ({ text: spoken(said) })));
     return hits;

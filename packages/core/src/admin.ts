@@ -30,6 +30,8 @@ export async function openAdmin(config: Config): Promise<Admin> {
     forgotten: async () =>
       (await store.exportAll(scope, { audit: true })).filter((f) => f.state === "forgotten").length,
     async purge() {
+      // The facts first: another program can be using the saved answers.
+      const purged = await store.purge(scope);
       // Saved LLM answers can hold the same text, also when no LLM is set for this command.
       if (existsSync(join(config.llmStateDir, "llm.db"))) {
         const state = new LlmState(config.llmStateDir);
@@ -39,7 +41,7 @@ export async function openAdmin(config: Config): Promise<Admin> {
           state.close();
         }
       }
-      return store.purge(scope);
+      return purged;
     },
     close: () => store.close(),
   };

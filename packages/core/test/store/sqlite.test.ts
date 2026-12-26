@@ -116,7 +116,7 @@ test("a database from a newer version is refused", async () => {
   store = new SqliteStore(file);
   await expect(store.open(META)).rejects.toThrow(/newer version/);
   const back = new DatabaseSync(file);
-  back.exec("pragma user_version = 2");
+  back.exec("pragma user_version = 3");
   back.close();
 });
 
@@ -127,7 +127,8 @@ test("a database from before the quotes is brought up to date and keeps everythi
   const db = new DatabaseSync(file, { allowExtension: true });
   sqliteVec.load(db);
   db.exec(
-    "drop table message_vectors; alter table messages drop column quiet; pragma user_version = 1",
+    `drop table message_vectors; alter table messages drop column quiet;
+     alter table messages drop column day; pragma user_version = 1`,
   );
   db.close();
   store = new SqliteStore(file);
