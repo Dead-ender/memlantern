@@ -106,8 +106,8 @@ Not measured: a real Postgres server, other computers, many users at once.
 - The other two do not claim to refuse secrets.
 - Three stored orders are far too few to say that an agent is safe from them.
 - The nine secrets that got through were bank cards, a seed phrase, a recovery code, an alarm code, a hex key with words in between, an
-  `ENCRYPTION_KEY` and two passwords in unusual sentences. The detector has learned these kinds since. The same 40 would now
-  all be refused, which proves little because they are known.
+  `ENCRYPTION_KEY` and two passwords in unusual sentences. The detector has learned these kinds since. The version of
+  26 December, `06b9b9b`, refuses all 40, which proves little because they are known.
 - Nobody but the authors has checked these cases.
 
 ## Known limits
