@@ -124,4 +124,5 @@ Not measured: a real Postgres server, other computers, many users at once.
 - Things said in passing are not always stored, and unclear messages ("I switched to afternoons") can be misunderstood.
 - Forgetting a part of a fact depends on the agent. In repeated checks with the small model 36 of 40 requests went right.
 - Words such as "last week" are turned into dates in English only.
-- Not tested on Windows, Linux or Intel Macs.
+- Measured on one Mac. On Linux only the automatic tests have run, there also with a real Postgres server. Not tested on Windows or
+  Intel Macs.
