@@ -19,7 +19,6 @@ const INSTRUCTIONS = `recallkit is the user's long-term memory. It keeps facts b
 Reading:
 - Before you answer anything that depends on the user, their people, projects, plans or preferences, call recall.
 - For questions about the past ("where did I live before?"), set include_replaced to true.
-- When a message only makes sense with something from before ("I moved it to Friday"), call recall before you ask what is meant.
 - Use search_history to find the exact words of an earlier conversation that was added with ingest.
 
 Writing:
