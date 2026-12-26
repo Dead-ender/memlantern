@@ -43,3 +43,18 @@ test("an unreadable date explains nothing, and a very long text is quick", () =>
   when(`${"last ".repeat(50_000)}${"1".repeat(50_000)} days`, "2023-11-07T00:00:00.000Z");
   expect(performance.now() - started).toBeLessThan(300);
 });
+
+test("a part of something else and a stretch of time are not a calendar week, month or year", () => {
+  for (const text of [
+    "It was the last week of May",
+    "I moved in my last year of college",
+    "She comes in the next month or so",
+    "Over the last year I learned a lot",
+    "We meet on the last Friday of the month",
+    "Next week of training is hard",
+  ])
+    expect(when(text, "2023-06-10"), text).toEqual([]);
+  expect(when("Last week was the last week of term", "2023-06-10")).toEqual([
+    "Last week = 2023-05-29 to 2023-06-04",
+  ]);
+});
