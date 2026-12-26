@@ -19,6 +19,7 @@ const INSTRUCTIONS = `recallkit is the user's long-term memory. It keeps facts b
 Reading:
 - Before you answer anything that depends on the user, their people, projects, plans or preferences, call recall.
 - For questions about the past ("where did I live before?"), set include_replaced to true.
+- When a message only makes sense with something from before ("I moved it to Friday"), call recall before you ask what is meant.
 - Use search_history to find the exact words of an earlier conversation that was added with ingest.
 
 Writing:
@@ -225,7 +226,7 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
     {
       title: "Recall facts",
       description:
-        "Search the stored facts by meaning and by words. Facts from conversations come with the words they were learned from, and other things said about it follow at the end: both may hold more details. Call this before answering anything that depends on the user, their people, projects or preferences.",
+        "Search the stored facts by meaning and by words. Facts from conversations come with the words they were learned from, which may hold more details. Call this before answering anything that depends on the user, their people, projects or preferences.",
       inputSchema: z.strictObject({
         query: z
           .string()
@@ -238,7 +239,7 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
           .min(1)
           .max(20)
           .optional()
-          .describe("How many facts at most, and how many quotes from conversations. Default: 5."),
+          .describe("How many facts at most. Default: 5."),
         include_replaced: z
           .boolean()
           .optional()
