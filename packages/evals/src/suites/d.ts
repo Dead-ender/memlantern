@@ -144,7 +144,7 @@ function job(size: number, kind: Kind, context: Context): Job {
     repeat: 1,
   });
   return {
-    cells: [cell(""), cell("all+cross-encoder")],
+    cells: [cell("without reranker"), cell("with reranker, the default")],
     async work(wanted, emit) {
       if (kind === "postgres") await pgSchema("must be missing");
       try {
