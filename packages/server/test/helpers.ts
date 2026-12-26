@@ -1,7 +1,7 @@
+import { Engine, type EngineOptions, SqliteStore } from "@memlantern/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { Engine, type EngineOptions, SqliteStore } from "@recallkit/core";
 import { fakeEmbedder } from "../../core/test/fakes.ts";
 import { createServer } from "../src/server.ts";
 

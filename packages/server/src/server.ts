@@ -1,5 +1,3 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   type Engine,
   type Fact,
@@ -10,12 +8,14 @@ import {
   safeMessage,
   VERSION,
   when,
-} from "@recallkit/core";
+} from "@memlantern/core";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
 export type Log = (line: string) => void;
 
-const INSTRUCTIONS = `recallkit is the user's long-term memory. It keeps facts between conversations.
+const INSTRUCTIONS = `memlantern is the user's long-term memory. It keeps facts between conversations.
 
 Reading:
 - Before you answer anything that depends on the user, their people, projects, plans or preferences, call recall.
@@ -152,7 +152,7 @@ function given<T extends object>(options: T): { [K in keyof T]: Exclude<T[K], un
 /** An MCP server on top of the engine. `getEngine` is called for every request and may fail for now. */
 export function createServer(getEngine: () => Promise<Engine>, log: Log): McpServer {
   const server = new McpServer(
-    { name: "recallkit", version: VERSION },
+    { name: "memlantern", version: VERSION },
     { instructions: INSTRUCTIONS },
   );
 
@@ -162,7 +162,7 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
     if (message !== undefined) return message;
     const type = error instanceof Error ? error.name : "Error";
     log(`${name} failed: ${type}`);
-    return `recallkit had an internal problem (${type}).`;
+    return `memlantern had an internal problem (${type}).`;
   };
 
   const run = async (name: string, work: (engine: Engine) => Promise<CallToolResult>) => {
@@ -503,7 +503,7 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
 
   server.registerResource(
     "export",
-    "recallkit://export",
+    "memlantern://export",
     {
       title: "All stored facts",
       description: "Every current and replaced fact, with links, as JSON.",

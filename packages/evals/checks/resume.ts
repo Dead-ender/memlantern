@@ -79,7 +79,7 @@ const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 function start(n: number, base: string, ...args: string[]) {
   const child = spawn(
     process.execPath,
-    [run, "--suite", "a,c,m", "--systems", "none,official,recallkit", "--only=-01", ...args],
+    [run, "--suite", "a,c,m", "--systems", "none,official,memlantern", "--only=-01", ...args],
     {
       env: {
         PATH: process.env.PATH ?? "",

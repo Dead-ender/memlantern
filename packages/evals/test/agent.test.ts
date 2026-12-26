@@ -1,7 +1,7 @@
+import { type ChatAnswer, type ChatRequest, LlmError } from "@memlantern/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { type ChatAnswer, type ChatRequest, LlmError } from "@recallkit/core";
 import { expect, test } from "vitest";
 import { z } from "zod";
 import { runChat } from "../src/agent/loop.ts";

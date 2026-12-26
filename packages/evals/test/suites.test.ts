@@ -1,4 +1,4 @@
-import { findCredentials } from "@recallkit/core";
+import { findCredentials } from "@memlantern/core";
 import { describe, expect, test } from "vitest";
 import { background } from "../datasets/background.ts";
 import { smallTalk } from "../datasets/small-talk.ts";
@@ -196,7 +196,7 @@ describe("report", () => {
   const meta = { id: "r", startedAt: "now", pins: { split: "test" }, info: {} };
   const row = (extra: Partial<Row>): Row => ({
     suite: "c",
-    system: "recallkit",
+    system: "memlantern",
     config: "",
     item: "t1",
     category: "recall",
@@ -216,8 +216,8 @@ describe("report", () => {
       [row({}), row({ item: "t2", status: "error", error: "crashed", scores: {} })],
       { complete: true },
     );
-    expect(text).toContain("| recallkit | 2 | 1 | 50% |");
-    expect(text).toContain("| recallkit | t2 | crashed |");
+    expect(text).toContain("| memlantern | 2 | 1 | 50% |");
+    expect(text).toContain("| memlantern | t2 | crashed |");
   });
   test("a system that did not run is named; a run that is not finished says so", () => {
     const absent = row({ system: "mem0", item: "(start)", status: "did_not_run", error: "why" });
@@ -229,8 +229,8 @@ describe("report", () => {
   test("a system that broke down half way is not hidden by its earlier rows", () => {
     const absent = row({ item: "(start)", status: "did_not_run", error: "why" });
     const text = report(meta, [row({}), absent], { complete: true });
-    expect(text).toContain("**recallkit did not run to the end:** why");
-    expect(text).toContain("| recallkit | 1 | 1 | 100% |");
+    expect(text).toContain("**memlantern did not run to the end:** why");
+    expect(text).toContain("| memlantern | 1 | 1 | 100% |");
   });
   test("prompts over the limit are named in every suite, without claiming that they were cut", () => {
     const usage = { requests: 1, cached: 0, promptTokens: 9, completionTokens: 0, overflows: 1 };
@@ -255,8 +255,8 @@ describe("report", () => {
   });
 });
 
-test("every search setup is one that recallkit knows", async () => {
-  const { loadConfig } = await import("@recallkit/core");
+test("every search setup is one that memlantern knows", async () => {
+  const { loadConfig } = await import("@memlantern/core");
   for (const env of Object.values(setups))
     expect(() => loadConfig({ ...env, LLM_MODELS: "m" })).not.toThrow();
 });

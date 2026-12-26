@@ -1,11 +1,11 @@
-// Runs the evals. Example: npm run eval -- --suite c --systems none,recallkit --split dev
+// Runs the evals. Example: npm run eval -- --suite c --systems none,memlantern --split dev
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, platform, release, totalmem } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { loadConfig } from "@recallkit/core";
+import { loadConfig } from "@memlantern/core";
 import { PROTOCOL_VERSION } from "./index.ts";
 import { Model, openProxy, RunStopped } from "./model.ts";
 import { cacheDir, resultsDir, root } from "./paths.ts";
@@ -18,7 +18,7 @@ import { systems as allSystems } from "./systems/index.ts";
 
 const USAGE = `npm run eval -- [options]
   --suite a,b,c,d,e     which suites (default: all)
-  --systems none,official,mem0,recallkit   which systems (default: all)
+  --systems none,official,mem0,memlantern   which systems (default: all)
   --split dev|test      default: dev. test also needs --reviewed
   --repeats n           only suite C (default: 1 on dev, 3 on test)
   --only text           only items whose name contains this
@@ -226,7 +226,7 @@ async function main(): Promise<number> {
   } finally {
     await proxy.close();
     model.close();
-    // The recallkit server is started from source again and again, so an edit would mix two versions.
+    // The memlantern server is started from source again and again, so an edit would mix two versions.
     const mixed = codeHash() !== pins.code;
     if (mixed) log("The code was changed during this run. Its numbers cannot be used.");
     const text = report(results.meta, results.rows, { complete: finished, mixed });

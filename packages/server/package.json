@@ -1,5 +1,5 @@
 {
-  "name": "recallkit",
+  "name": "memlantern",
   "version": "0.1.0",
   "private": true,
   "description": "Long-term memory for AI agents, as an MCP server.",
@@ -9,7 +9,7 @@
     "node": ">=24"
   },
   "bin": {
-    "recallkit": "./dist/cli.js"
+    "memlantern": "./dist/cli.js"
   },
   "files": [
     "dist",
@@ -29,7 +29,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
     "@opentelemetry/resources": "3.2.0",
     "@opentelemetry/sdk-trace": "3.2.0",
-    "@recallkit/core": "0.1.0",
+    "@memlantern/core": "0.1.0",
     "rolldown": "1.6.0",
     "zod": "4.6.7"
   }

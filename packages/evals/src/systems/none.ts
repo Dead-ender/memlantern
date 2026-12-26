@@ -11,7 +11,7 @@ export const none: System = {
   accounts: true,
   async open() {
     const server = new McpServer({ name: "none", version: "0" });
-    const client = new Client({ name: "recallkit-evals", version: "0" });
+    const client = new Client({ name: "memlantern-evals", version: "0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);
     return client;

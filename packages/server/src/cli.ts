@@ -2,8 +2,6 @@
 import type { AddressInfo } from "node:net";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { JSONRPCMessage, RequestId } from "@modelcontextprotocol/sdk/types.js";
 import {
   type Config,
   ConfigError,
@@ -13,26 +11,28 @@ import {
   openEngine,
   safeMessage,
   VERSION,
-} from "@recallkit/core";
+} from "@memlantern/core";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { JSONRPCMessage, RequestId } from "@modelcontextprotocol/sdk/types.js";
 import { parseTokens, startHttp } from "./http.ts";
 import { createServer, toOutput } from "./server.ts";
 import { startTracing, tracesUrl } from "./tracing.ts";
 
-const HELP = `recallkit ${VERSION}: long-term memory for AI agents, as an MCP server
+const HELP = `memlantern ${VERSION}: long-term memory for AI agents, as an MCP server
 
 Usage:
-  recallkit [options]          Start the server. MCP clients run this themselves.
-  recallkit export [--all]     Print the stored facts as JSON. With --all: also forgotten facts and all sessions.
-  recallkit purge [--yes]      Delete forgotten facts for good. Asks first, unless --yes is given.
+  memlantern [options]          Start the server. MCP clients run this themselves.
+  memlantern export [--all]     Print the stored facts as JSON. With --all: also forgotten facts and all sessions.
+  memlantern purge [--yes]      Delete forgotten facts for good. Asks first, unless --yes is given.
 
 Options:
-  --db <file>          Database file of SQLite. Default: ~/.recallkit/memory.db
+  --db <file>          Database file of SQLite. Default: ~/.memlantern/memory.db
   --namespace <name>   Keeps separate memories apart, for example per project. Default: default
-  --store <kind>       sqlite or postgres. Postgres also needs RECALLKIT_PG_URL. Default: sqlite
+  --store <kind>       sqlite or postgres. Postgres also needs MEMLANTERN_PG_URL. Default: sqlite
   --embed <kind>       local, ollama or openai. Default: local
   --rerank <kind>      none, cross-encoder or llm. Default: cross-encoder
   --http               Serve over HTTP at /mcp instead of stdin and stdout
-  --host <address>     Address for --http. Default: 127.0.0.1. Others need RECALLKIT_HTTP_TOKENS
+  --host <address>     Address for --http. Default: 127.0.0.1. Others need MEMLANTERN_HTTP_TOKENS
   --port <number>      Port for --http. Default: 7337
   -h, --help           Show this text
   -v, --version        Show the version
@@ -42,11 +42,11 @@ All settings can also be environment variables. See the README.
 
 /** Options that stand for an environment variable. */
 const SETTINGS = {
-  store: "RECALLKIT_STORE",
-  db: "RECALLKIT_DB",
-  namespace: "RECALLKIT_NAMESPACE",
-  embed: "RECALLKIT_EMBED",
-  rerank: "RECALLKIT_RERANK",
+  store: "MEMLANTERN_STORE",
+  db: "MEMLANTERN_DB",
+  namespace: "MEMLANTERN_NAMESPACE",
+  embed: "MEMLANTERN_EMBED",
+  rerank: "MEMLANTERN_RERANK",
 } as const;
 const DEFAULT_PORT = 7337;
 /** How long running calls may take after the client is gone. An interrupted ingest can be repeated. */
@@ -54,7 +54,7 @@ const FINISH_MS = 10_000;
 
 class UsageError extends Error {}
 
-const log = (line: string) => process.stderr.write(`recallkit: ${line}\n`);
+const log = (line: string) => process.stderr.write(`memlantern: ${line}\n`);
 
 function readArgs(argv: string[]) {
   const text = { type: "string" } as const;
@@ -142,7 +142,7 @@ async function serve(
 ): Promise<void> {
   // In stdio mode stdout belongs to the protocol, so nothing else may print there.
   console.log = console.info = console.debug = console.error;
-  const tokens = parseTokens(process.env.RECALLKIT_HTTP_TOKENS);
+  const tokens = parseTokens(process.env.MEMLANTERN_HTTP_TOKENS);
   const engine = lazyEngine(config);
   const url = tracesUrl(process.env);
   const stopTracing = url ? await startTracing(url, log) : undefined;
@@ -255,7 +255,7 @@ async function purge(config: Config, yes: boolean): Promise<number> {
 }
 
 async function main(): Promise<void> {
-  // Whoever read the output is gone: `recallkit export | head`, or a client that crashed.
+  // Whoever read the output is gone: `memlantern export | head`, or a client that crashed.
   process.stdout.on("error", () => process.exit(0));
   const { command, values, port } = readArgs(process.argv.slice(2));
   if (values.help) {
@@ -279,6 +279,6 @@ async function main(): Promise<void> {
 
 main().catch((error) => {
   log(explain(error));
-  if (error instanceof UsageError) log("Run recallkit --help to see how to use it.");
+  if (error instanceof UsageError) log("Run memlantern --help to see how to use it.");
   process.exit(error instanceof UsageError || error instanceof ConfigError ? 2 : 1);
 });

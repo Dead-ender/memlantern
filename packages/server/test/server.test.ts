@@ -1,5 +1,5 @@
+import { EmbedderError, Engine, SqliteStore } from "@memlantern/core";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { EmbedderError, Engine, SqliteStore } from "@recallkit/core";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeEmbedder } from "../../core/test/fakes.ts";
 import { connect, makeEngine, text } from "./helpers.ts";
@@ -143,8 +143,8 @@ describe("tools", () => {
     const exported = data(await call("export"));
     expect(exported.facts).toHaveLength(1);
     const { resources } = await client.listResources();
-    expect(resources.map((r) => r.uri)).toEqual(["recallkit://export"]);
-    const { contents } = await client.readResource({ uri: "recallkit://export" });
+    expect(resources.map((r) => r.uri)).toEqual(["memlantern://export"]);
+    const { contents } = await client.readResource({ uri: "memlantern://export" });
     expect(JSON.parse((contents[0] as { text: string }).text)).toEqual(exported);
   });
   test("an agent is told about earlier versions, and which of two facts is newer", async () => {
@@ -399,7 +399,7 @@ describe("errors", () => {
   });
   test("the export resource does not reveal unexpected errors either", async () => {
     vi.spyOn(engine, "export").mockRejectedValue(new TypeError("private words"));
-    const reading = client.readResource({ uri: "recallkit://export" });
+    const reading = client.readResource({ uri: "memlantern://export" });
     await expect(reading).rejects.toThrow(/internal problem/);
     await expect(reading).rejects.not.toThrow(/private words/);
   });

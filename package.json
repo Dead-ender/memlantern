@@ -1,5 +1,5 @@
 {
-  "name": "recallkit-monorepo",
+  "name": "memlantern-monorepo",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -16,7 +16,7 @@
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "npm run build -w recallkit",
+    "build": "npm run build -w memlantern",
     "eval": "node packages/evals/src/run.ts"
   },
   "devDependencies": {

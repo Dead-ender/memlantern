@@ -15,7 +15,7 @@ export async function withSpan<T>(
   attributes: SpanAttributes,
   fn: (set: (more: SpanAttributes) => void) => Promise<T>,
 ): Promise<T> {
-  return trace.getTracer("recallkit").startActiveSpan(name, { attributes }, async (span) => {
+  return trace.getTracer("memlantern").startActiveSpan(name, { attributes }, async (span) => {
     try {
       return await fn((more) => span.setAttributes(more));
     } catch (error) {

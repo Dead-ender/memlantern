@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ChatRequest } from "@recallkit/core";
+import type { ChatRequest } from "@memlantern/core";
 import { describe, expect, test } from "vitest";
 import { Model } from "../src/model.ts";
 import {
@@ -132,7 +132,7 @@ test("not knowing is wrong if it was said, and right only where the protocol exp
 test("the judge does not learn which system it grades", async () => {
   const { sent, model } = yes();
   await judgeAnswer(model, find("practice-recall-01"), "11");
-  expect(JSON.stringify(sent)).not.toMatch(/recallkit|mem0|official/i);
+  expect(JSON.stringify(sent)).not.toMatch(/memlantern|mem0|official/i);
 });
 
 test("a search result counts only for statements that are required", async () => {

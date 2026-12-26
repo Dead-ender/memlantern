@@ -12,13 +12,13 @@ import { type Cell, type Context, type Job, practiceOnly, type Suite } from "./t
 
 const TOP = 5;
 
-/** Other ways to search the same memory, to see what each step adds. "" is recallkit as shipped. */
+/** Other ways to search the same memory, to see what each step adds. "" is memlantern as shipped. */
 export const setups: Record<string, Record<string, string>> = {
   "": {},
-  vector: { RECALLKIT_RETRIEVERS: "vector", RECALLKIT_RERANK: "none" },
-  "vector+keyword": { RECALLKIT_RETRIEVERS: "vector,keyword", RECALLKIT_RERANK: "none" },
-  "without reranker": { RECALLKIT_RERANK: "none" },
-  "all+llm": { RECALLKIT_RERANK: "llm" },
+  vector: { MEMLANTERN_RETRIEVERS: "vector", MEMLANTERN_RERANK: "none" },
+  "vector+keyword": { MEMLANTERN_RETRIEVERS: "vector,keyword", MEMLANTERN_RERANK: "none" },
+  "without reranker": { MEMLANTERN_RERANK: "none" },
+  "all+llm": { MEMLANTERN_RERANK: "llm" },
 };
 
 /** The conversations of a case, with small talk before and after the part that matters. */
@@ -62,7 +62,7 @@ async function invented(model: Model, talks: Talk[], facts: Hit[]): Promise<numb
 }
 
 function job(item: RetrievalCase, system: System, context: Context): Job {
-  const configs = system.id === "recallkit" ? Object.keys(setups) : [""];
+  const configs = system.id === "memlantern" ? Object.keys(setups) : [""];
   const cell = (config: string): Cell => ({
     system: system.id,
     config,
@@ -109,7 +109,7 @@ function job(item: RetrievalCase, system: System, context: Context): Job {
           }
           const options = { limit: TOP, past: item.category === "time" };
           // The first search loads the models, which must not count as search time.
-          if (system.id === "recallkit") await search(client, "warm up", options, model);
+          if (system.id === "memlantern") await search(client, "warm up", options, model);
           const cached = model.usage.cached;
           const started = performance.now();
           const hits = await search(client, item.query, options, model);
@@ -145,7 +145,7 @@ function job(item: RetrievalCase, system: System, context: Context): Job {
 
 export const suiteA: Suite = {
   id: "a",
-  systems: ["official", "mem0", "recallkit"],
+  systems: ["official", "mem0", "memlantern"],
   data({ split }) {
     practiceOnly("a", split);
     return [background, retrievalCases.map((c) => ({ ...c, talks: talksOf(c) }))];

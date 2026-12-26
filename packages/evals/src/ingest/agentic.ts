@@ -3,7 +3,7 @@ import { runChat } from "../agent/loop.ts";
 import type { Model } from "../model.ts";
 import type { Talk } from "../systems/types.ts";
 
-/** As many messages as recallkit reads at once. */
+/** As many messages as memlantern reads at once. */
 const PART = 12;
 
 const prompt = (instructions: string | undefined) =>

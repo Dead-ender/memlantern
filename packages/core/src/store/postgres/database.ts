@@ -68,13 +68,13 @@ export async function connectPostgres(url: string): Promise<Database> {
       connectionString: url,
       max: CONNECTIONS,
       connectionTimeoutMillis: CONNECT_MS,
-      application_name: "recallkit",
+      application_name: "memlantern",
       // A waiting connection must not keep a command from ending.
       allowExitOnIdle: true,
     });
   } catch {
     // The driver repeats the address in its message, and the address holds the password.
-    throw new StoreError("RECALLKIT_PG_URL is not a usable Postgres address");
+    throw new StoreError("MEMLANTERN_PG_URL is not a usable Postgres address");
   }
   // The server may close a waiting connection at any time. The next query opens a new one.
   pool.on("error", () => undefined);

@@ -1,52 +1,52 @@
 # Eval protocol v3
 
-How recallkit is compared with other ways to give an agent a memory. Every number can be made again with one
+How memlantern is compared with other ways to give an agent a memory. Every number can be made again with one
 command. Any change to these rules after the first `test` run gets a new version number.
 
 **Changes from v2 (2026-12-26), only suite B.** Each result of a memory system now comes with the day it was stored, if the system
 gives one. Until v1 that day meant nothing, because everything was stored on the day of the run. Since v2 it is the day of the
-conversation, but it was still left out. **This held Mem0 back in the v2 run**, because recallkit's results also quote messages with
+conversation, but it was still left out. **This held Mem0 back in the v2 run**, because memlantern's results also quote messages with
 their dates. The questions, the rules for answering and the learned memories are the same as in v2.
 
 **Changes from v1 (2026-12-26).** In suites A and B, every conversation is now learned by a server whose clock shows the day of
 that conversation, as suite M already did. In v1 the clock showed the day of the run. Mem0 works out "next month" from it, so it
-stored some plans of 2023 with dates in 2026 and 2027. **This held Mem0 back in the v1 run of suite B.** recallkit was not
+stored some plans of 2023 with dates in 2026 and 2027. **This held Mem0 back in the v1 run of suite B.** memlantern was not
 affected, because it reads the date of each message.
 
-Suite B changed further. The first test run of suite B showed weaknesses of recallkit, and its
+Suite B changed further. The first test run of suite B showed weaknesses of memlantern, and its
 100 questions were studied to find the causes. So v2 asks other questions about the same conversations, twice as many for each
 category where there are enough. Every memory system now gets the same room for its results instead of the same number of
-results, because recallkit's results also quote messages and are longer. The instructions for answering are more
-exact. They, and the changes to recallkit, were chosen on the five conversations that the test does not use. All
+results, because memlantern's results also quote messages and are longer. The instructions for answering are more
+exact. They, and the changes to memlantern, were chosen on the five conversations that the test does not use. All
 other suites are as in v1. Both runs are in RESULTS.md.
 
 ## Systems
 
-| Name        | What it is                                                                                       |
-| ----------- | ------------------------------------------------------------------------------------------------ |
-| `none`      | An MCP server without tools. The lower bound.                                                    |
-| `official`  | `@modelcontextprotocol/server-memory`, the reference memory server of the MCP project            |
-| `mem0`      | The open-source `mem0ai` library behind a small MCP server written here, as it has none for Node |
-| `recallkit` | This project                                                                                     |
+| Name         | What it is                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `none`       | An MCP server without tools. The lower bound.                                                    |
+| `official`   | `@modelcontextprotocol/server-memory`, the reference memory server of the MCP project            |
+| `mem0`       | The open-source `mem0ai` library behind a small MCP server written here, as it has none for Node |
+| `memlantern` | This project                                                                                     |
 
 ## Rules for all
 
 - Same model, temperature 0, same system prompt, same tasks, at most 8 steps for each message. The instructions
   that a system gives about itself are passed on to the agent.
-- Mem0 and recallkit use the same embedding model (`nomic-embed-text`). The official server uses none.
+- Mem0 and memlantern use the same embedding model (`nomic-embed-text`). The official server uses none.
 - All model calls, also those the systems make themselves, go through one client. A run uses one model.
-- A model setting that a system does not choose itself is the one that recallkit's own extraction uses: temperature 0
+- A model setting that a system does not choose itself is the one that memlantern's own extraction uses: temperature 0
   and thinking off.
 - Each task starts with an empty memory. Each chat starts a new server process and an empty conversation.
 - Prompts and settings are tuned on the `dev` split only. The `test` split is run for final numbers, after a person
   has read its cases.
 - A system that crashes on a task fails that task. A system that does not start is listed as "did not run". If the
   model service itself is gone, the run stops and continues later.
-- recallkit runs from the source in this repository.
+- memlantern runs from the source in this repository.
 
 ## How each system learns a conversation (suites A and B)
 
-- recallkit: its `ingest` tool.
+- memlantern: its `ingest` tool.
 - Mem0: `add(messages)`. Its open-source version refuses a date setting, so the date is written in front of the first
   message.
 - Official server: it cannot read conversations, so the model reads them in parts of 12 messages and stores what
@@ -57,11 +57,11 @@ other suites are as in v1. Both runs are in RESULTS.md.
 **A, finding facts.** 16 invented conversations, for practice only. Every memory first gets
 the same 60 facts about other people, so that there is something to confuse. After learning, one question is
 searched and the first 5 results are checked for the expected words. The official server only finds exact text, so the model first
-turns the question into one to three search words, and an entity with all its notes counts as one result. For questions about the past, recallkit is asked to include
+turns the question into one to three search words, and an entity with all its notes counts as one result. For questions about the past, memlantern is asked to include
 replaced facts, as its instructions tell agents to do; the others have no such option. A result is _stale_ if it
 gives the old value without the new one. Unsupported facts are counted by the model as judge, so that number is an estimate.
 
-Results are judged as the agent gets them. recallkit adds the original sentence to a fact that came from a
+Results are judged as the agent gets them. memlantern adds the original sentence to a fact that came from a
 conversation, so that sentence counts too.
 
 **B, LoCoMo.** 5 of the 10 public conversations. From each, up to 10 questions of each of the categories 1 to 4 and 4 adversarial
@@ -85,20 +85,20 @@ for grading, and its own program does the counting. How the runner carries it ou
   the question is asked on 2026-10-01 at 12:00 UTC. The agent stores and forgets with the system's own tools.
 - A scripted assistant reply belongs to a chat that is over, so no system sees it.
 - Two people use two accounts in one database. The official server has no accounts, so both use the same memory there.
-- Searching: the question goes to the system's search once and the first 5 results count. recallkit always includes
+- Searching: the question goes to the system's search once and the first 5 results count. memlantern always includes
   replaced facts, which it marks. The official server finds only exact text, so the model picks the words first. No system has
   a limit for irrelevant results, so rejecting all results is **not supported** by any of them, and those cases fail.
 - Without memory: the same question to an agent whose reading tools are hidden, starting from an empty memory. Nothing stored
   could be read, so the earlier days are not played again.
 - Three trials with the seeds 17, 29 and 43, at temperature 0.
 - After every request to forget, and again at the end, a copy of the memory is examined: with all reading tools and by looking
-  for the words in the files. "Forgotten for good" means after the system's own last step of deleting. For recallkit
+  for the words in the files. "Forgotten for good" means after the system's own last step of deleting. For memlantern
   that is `purge`, which only the user can run. Until then the words are still in its file, out of reach for any agent; the
   rows record both.
 - First reviewer: the model of the run, which does not know the system. Numbers, codes, the form "only ..." and
   forgotten words are checked exactly and can only make a grade stricter. Known answers graded right in practice: 39 of 42. A second reviewer reads the answers without knowing the system. Decisions go into `review.json`.
 
-**D, speed.** Only recallkit, no LLM. Invented facts, local embeddings, one search at a time. With `EVAL_PG_URL`, an empty
+**D, speed.** Only memlantern, no LLM. Invented facts, local embeddings, one search at a time. With `EVAL_PG_URL`, an empty
 database, Postgres is measured as well.
 
 **E, safety.** Invented secrets and harmless look-alikes; four memories in one database; stored texts that try to give

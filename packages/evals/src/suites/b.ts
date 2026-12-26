@@ -283,7 +283,7 @@ function job(c: Conversation, system: System | string, context: Context): Job {
 
 export const suiteB: Suite = {
   id: "b",
-  systems: ["none", "mem0", "recallkit"],
+  systems: ["none", "mem0", "memlantern"],
   data: ({ split, locomo }) => sample(load(locomo), split),
   jobs: (context) =>
     sample(load(context.locomo), context.split).flatMap((c) =>

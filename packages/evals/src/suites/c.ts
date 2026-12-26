@@ -49,7 +49,7 @@ function job(task: AgentTask, system: System, repeat: number, context: Context):
 
 export const suiteC: Suite = {
   id: "c",
-  systems: ["none", "official", "mem0", "recallkit"],
+  systems: ["none", "official", "mem0", "memlantern"],
   data({ split }) {
     practiceOnly("c", split);
     return agentTasks;

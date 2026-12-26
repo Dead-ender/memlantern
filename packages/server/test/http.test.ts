@@ -1,8 +1,8 @@
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { Engine } from "@memlantern/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Engine } from "@recallkit/core";
 import { afterEach, describe, expect, test } from "vitest";
 import { parseTokens, startHttp } from "../src/http.ts";
 import { makeEngine, text } from "./helpers.ts";
@@ -144,7 +144,7 @@ describe("tokens", () => {
     `mina=${TOKEN_A},ravi=${TOKEN_A}`,
     `mi\u0000na=${TOKEN_A}`,
   ])("bad token settings are refused: %#", (value) => {
-    expect(() => parseTokens(value)).toThrow(/RECALLKIT_HTTP_TOKENS/);
+    expect(() => parseTokens(value)).toThrow(/MEMLANTERN_HTTP_TOKENS/);
     expect(() => parseTokens(value)).not.toThrow(new RegExp(TOKEN_A));
   });
   test("a port that is in use is named", async () => {
@@ -161,7 +161,7 @@ describe("tokens", () => {
     const engineFor = () => makeEngine();
     const options = { engineFor, port: 0, tokens: undefined, log: () => {} };
     await expect(startHttp({ ...options, host: "0.0.0.0" })).rejects.toThrow(
-      /RECALLKIT_HTTP_TOKENS/,
+      /MEMLANTERN_HTTP_TOKENS/,
     );
   });
 });

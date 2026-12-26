@@ -1,7 +1,7 @@
 // Shows the judge answers whose grade is known, from the calibration table of the protocol, and all practice targets.
 // Run: LLM_BASE_URL=http://localhost:11434/v1 LLM_MODELS=qwen3.5-16k node checks/judge.ts [slow]
 import { join } from "node:path";
-import { loadConfig } from "@recallkit/core";
+import { loadConfig } from "@memlantern/core";
 import { Model } from "../src/model.ts";
 import { cacheDir } from "../src/paths.ts";
 import { loadBank, partOf } from "../src/protocol/bank.ts";

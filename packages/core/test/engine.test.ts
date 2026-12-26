@@ -311,7 +311,7 @@ test("the LLM cache is cleared even if purging the store fails", async () => {
 test("settings that cannot work are refused before anything is opened", async () => {
   const env = { HOME: "/nowhere" };
   const open = (extra: object) => openEngine(loadConfig({ ...env, ...extra }));
-  await expect(open({ RECALLKIT_RERANK: "llm" })).rejects.toThrow(/LLM_MODELS/);
+  await expect(open({ MEMLANTERN_RERANK: "llm" })).rejects.toThrow(/LLM_MODELS/);
 });
 
 test("recall over 1,000 facts stays under 50 ms at p95", async () => {
