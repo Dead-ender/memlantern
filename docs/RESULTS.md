@@ -7,7 +7,7 @@ recallkit, wrote the harness and chose the settings, so read this as a careful s
 
 - **Agent tasks across chats:** recallkit did best, 93% against 71% for Mem0 and 31% for the official memory server.
 - **Finding facts and tricky questions:** Mem0 was a little ahead of recallkit in both.
-- **Long conversations:** recallkit answered 66% right, Mem0 56%. In an earlier version it was behind. Our own goal was 80%, and it is not reached.
+- **Long conversations:** recallkit and Mem0 are equal, 61% and 60%. Our own goal was 80%, and it is not reached.
 - **Safety:** no fact leaked between memories. recallkit refused 31 of 40 secrets, the others none.
 
 | Setup           |                                                                                                       |
@@ -44,44 +44,48 @@ These results led to changes in recallkit. The new version has not been tested w
 
 ## 2. Long conversations (LoCoMo)
 
-26 December 2026, version `e24a530`, protocol v2. Five public conversations, 174 questions with an answer and 20 without. Each
-system answered once. These numbers cannot be compared with LoCoMo scores that others publish.
+26 December 2026, protocol v3. Five public conversations, 174 questions with an answer and 20 without, answered once and graded by the
+model. These numbers cannot be compared with LoCoMo scores that others publish.
 
-| Right answers                            | No memory | Mem0 | Whole conversation in the prompt | recallkit |
-| ---------------------------------------- | --------- | ---- | -------------------------------- | --------- |
-| Graded by the model                      | 0%        | 56%  | 59%                              | **66%**   |
-| Graded by a second AI reviewer, no names | not read  | 57%  | 56%                              | **67%**   |
-| The same, with doubtful answers as right | not read  | 69%  | 68%                              | **78%**   |
+| Right answers       | No memory | Mem0 | Whole conversation in the prompt | recallkit |
+| ------------------- | --------- | ---- | -------------------------------- | --------- |
+| All (174)           | 0%        | 60%  | 59%                              | 61%       |
+| Several facts (50)  | 0%        | 48%  | 58%                              | 50%       |
+| Time (50)           | 0%        | 60%  | 38%                              | 56%       |
+| Open questions (24) | 0%        | 50%  | 38%                              | 54%       |
+| One fact (50)       | 0%        | 76%  | 90%                              | 82%       |
 
-**Check by a person:** the owner of the project graded 30 random answers, ten of each system, without system names or earlier grades. The
-owner agreed with the model on 25 of 30, and with the second reviewer on all 25 that it had not called doubtful. In four of the five
-disagreements the model was stricter. By the owner's grades recallkit had 9 of 10 right, Mem0 6 and the whole conversation 6: too
-few answers to compare the systems.
+- **No winner:** 26 questions were right only with recallkit and 23 only with Mem0. That is chance.
+- **What holds both back:** with the whole conversation in front of it, this small model also gets only 59%.
+- **Questions without an answer:** 19 or 20 of 20 right for every system, also without memory, so they say nothing about memory.
+- The questions were new to us, but the conversations were not: an earlier run used other questions about them, and we studied its
+  mistakes. That can favour recallkit.
 
-By kind of question, graded by the model:
+**A mistake that we corrected.** The first run of these questions, protocol v2, gave recallkit 66% and Mem0 56%. Mem0 says on which day it
+stored each memory, and our program left that day out, while recallkit's results also quote messages with their dates. In v3 both show the
+day. The same questions were asked again on the same learned memories, and without the days both searches still gave exactly the same
+results as before, so the days are the only difference:
 
-| Kind                | Mem0 | Whole conversation | recallkit |
-| ------------------- | ---- | ------------------ | --------- |
-| Several facts (50)  | 46%  | **58%**            | 52%       |
-| Time (50)           | 58%  | 38%                | **66%**   |
-| Open questions (24) | 42%  | 38%                | **54%**   |
-| One fact (50)       | 70%  | **90%**            | 84%       |
+| Day of storing    | Mem0 | recallkit |
+| ----------------- | ---- | --------- |
+| Left out (v2)     | 56%  | 66%       |
+| Shown (v3, valid) | 60%  | 61%       |
 
-- **How sure is this?** 33 questions were right only with recallkit and 16 only with Mem0. recallkit had more right answers in
-  four of the five conversations and as many in the fifth. The questions are new to us, but the conversations are not: an earlier run
-  used other questions about them, and we studied its mistakes. That can favour recallkit.
-- **What holds it back:** with the whole conversation in front of it, this small model also gets only 59%.
-- **Questions without an answer:** all 20 right for every system, also without memory, so they say nothing about memory.
+It helped Mem0 and made recallkit worse, mostly in questions about time.
 
-Two earlier comparisons, kept here because they were less good for recallkit:
+**How reliable are the grades?** Checked on the v2 run. The second AI reviewer graded all answers again without system names: recallkit 67% clearly right,
+Mem0 57%, whole conversation 56%, close to the model's grades. The owner of the project graded 30 random answers in the same way and
+agreed with the model on 25, and with the second reviewer on all 25 that it had not called doubtful. The v3 answers were graded by the model only.
 
-| Run                                                                                | Mem0    | Whole conversation | recallkit |
-| ---------------------------------------------------------------------------------- | ------- | ------------------ | --------- |
-| 25 December, `03a8e4d`, protocol v1, 100 questions, local model                    | **42%** | **42%**            | 37%       |
-| 26 December, `356dc3c`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%     | not run            | 63%       |
+Two earlier comparisons:
 
-- Both had a mistake in the setup that held Mem0 back: it learned conversations from 2023 with today's date, so some of its dates were
-  wrong. The new run is free of it.
+| Run                                                                                | Mem0 | Whole conversation | recallkit |
+| ---------------------------------------------------------------------------------- | ---- | ------------------ | --------- |
+| 25 December, `03a8e4d`, protocol v1, 100 questions, local model                    | 42%  | 42%                | 37%       |
+| 26 December, `356dc3c`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%  | not run            | 63%       |
+
+- Both held Mem0 back twice: the day of storing was left out, and Mem0 learned conversations from 2023 with today's date, so some of its
+  dates were wrong.
 - In the second run we already knew the questions. The second reviewer's grading without system names put Mem0 slightly ahead there: 62 against 59
   clearly right answers, with 13 and 14 doubtful ones.
 
