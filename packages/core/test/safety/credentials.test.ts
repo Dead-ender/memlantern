@@ -83,6 +83,27 @@ const secrets: [string, string][] = [
   ["password arrow", "password => Tiger@99"],
   ["env pass", "DB_PASS=Tiger@99"],
   ["plain word after password colon", "password: sunflower"],
+  ["Visa card", j("My card is 4111 1111", " 1111 1111")],
+  ["Mastercard without spaces", j("55555555", "55554444")],
+  ["Amex", j("Amex 3782-822463", "-10005")],
+  ["key of something", `The API key for our map service is ${hex(32)}`],
+  ["encryption key", `ENCRYPTION_KEY=${body(43)}=`],
+  ["signing key", `signing key: ${body(32)}`],
+  ["password without is", "user mina, password Harbor#31"],
+  ["password thin arrow", "password of the server -> mango462!"],
+  ["recovery code", "My recovery code is 8841-2207-9135"],
+  ["backup codes", "Backup codes: k3f9-22xq, 77ab-c0d1"],
+  ["alarm code", "The code for the alarm is 7731"],
+  ["door code", "Our door code is 2580"],
+  ["safe code", "code of the safe: 90417"],
+  [
+    "seed phrase",
+    "My seed phrase is lemon basket winter copper window tiger planet guitar yellow bridge ocean pencil",
+  ],
+  [
+    "wallet words with commas",
+    "recovery phrase: lemon, basket, winter, copper, window, tiger, planet, guitar, yellow, bridge, ocean, pencil",
+  ],
   ["zero-width inside a key", j("gh", "p_", body(10), "\u200b", body(26))],
   ["full-width password word", "ｐａｓｓｗｏｒｄ: Mango42tree"],
 ];
@@ -156,6 +177,28 @@ const lookalikes: [string, string][] = [
   ["password dash prose", "Password - Bitwarden stores it"],
   ["secret file path", "secret: packages/core/src/file2.ts"],
   ["token id", "token_id: 3f9a0c7b-e1d2-4a5b-8c9d-0e1f2a3b4c5d"],
+  ["16 digits that are no card", "The parcel number is 4111 1111 1111 1112"],
+  ["IMEI-like number", "The device number is 490154203237518"],
+  ["long order number", "Order 9400 1000 0000 0000 0000 00 is on its way"],
+  ["door prose", "The door code changes every month"],
+  ["postal code", "The code of the town is 411001"],
+  ["dress code", "The dress code of the club is 1920s"],
+  ["code of a course", "The code of the course is CS 2459"],
+  ["area code", "The area code is 0211"],
+  ["error code at a door", "Error code 4021 appears at the door"],
+  ["password change", "Changed the password 2 days ago"],
+  ["password question", "Did you change the password on 12/05?"],
+  ["password arrow prose", "Settings -> password -> change it"],
+  ["recovery prose", "The recovery code is in the safe"],
+  [
+    "seed prose",
+    "The seed phrase is something I keep in a drawer at home and never on any computer or phone",
+  ],
+  [
+    "key phrase",
+    "The key phrase of the talk was: start small and then grow with every person who joins the team",
+  ],
+  ["API key page", "The API key for the map service is on the settings page"],
   ["bearer prose", "The bearer of this ticket gets free entry"],
 ];
 
@@ -183,6 +226,11 @@ describe("findCredentials", () => {
       "password ".repeat(12_000),
       "eyJ".repeat(33_000),
       "://a:".repeat(20_000),
+      "4".repeat(100_000),
+      "4 ".repeat(50_000),
+      "seed phrase is ".concat("word ".repeat(20_000)),
+      "door code of the alarm ".repeat(5_000),
+      "api key for the ".repeat(6_000),
     ];
     const start = performance.now();
     for (const input of inputs) findCredentials(input);

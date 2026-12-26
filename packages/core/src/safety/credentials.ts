@@ -36,6 +36,18 @@ const SHAPES: [kind: string, pattern: RegExp][] = [
   ],
   ["password in URL", /:\/\/[^\s:/@]{1,100}:(?![$<{*])[^\s/@]{3,200}@/],
   [
+    "recovery code",
+    /\b(?:recovery|backup|2FA)\scodes?(?:\s(?:of|for)\s[^\n.:=\d]{1,40}?)?\s{0,3}(?:\bis|\bare|:|=)\s{0,3}(?=[a-z-]{0,30}\d)[a-z0-9]{3,}(?:-[a-z0-9]{3,}){0,8}/i,
+  ],
+  [
+    "door or alarm code",
+    /\b(?:(?:alarm|door|gate|safe|garage|lock|entry)\scode|code\s(?:of|for|to)\s(?:my|the|his|her|our|your|their)\s(?:[a-z]{2,20}\s)?(?:alarm|door|gate|safe|garage|lock)(?:\ssystem)?)\s{0,3}(?:\bis|:|=)\s{0,3}\d{3,10}\b/i,
+  ],
+  [
+    "seed phrase",
+    /\b(?:seed|recovery|wallet|mnemonic)\s(?:phrase|words)\s{0,3}(?:\bis|\bare|:|=)\s{0,3}(?:[a-z]{3,8}(?:,\s?|\s)){11}[a-z]{3,8}\b/i,
+  ],
+  [
     "PIN",
     /\b(?:PIN(?:\s{1,3}(?:of|for)\s(?:my|the|his|her|our|your|their)\s[^\n.:=\d]{1,40}?)?\s{0,3}(?:\bis|:|=)\s{0,3}\d{4,8}|passcode\s{1,3}\d{4,10})\b/i,
   ],
@@ -54,9 +66,13 @@ const PASSWORD_HINTED = new RegExp(
   `(?:${PASS_WORD}${ASSIGN}|(?:${PASSWORD_WORD}|${PASS_WORD})\\s{1,3}-\\s{1,3})${VALUE}`,
   "gi",
 );
+/** "user mina, password Tiger#99": only with a digit, a letter and a symbol. */
+const PASSWORD_BARE = new RegExp(`${PASSWORD_WORD}\\s{1,3}([^\\s"',;]{6,200})`, "gi");
+const strong = (value: string) =>
+  /\d/.test(value) && /[a-z]/i.test(value) && /[#@!$%^&*]/.test(value);
 /** "password for the wifi is X" and "the wifi password's X". */
 const PASSWORD_STATED = new RegExp(
-  `(?:${PASSWORD_WORD}|${PASS_WORD})(?:\\s{1,5}(?:for|to|of|on)\\s[^\\n.:]{1,40}?)?(?:\\s{1,5}is|['’]s)\\s{1,5}["']?([^\\s"',;]{4,200})`,
+  `(?:${PASSWORD_WORD}|${PASS_WORD})(?:\\s{1,5}(?:for|to|of|on)\\s[^\\n.:]{1,40}?)?(?:\\s{1,5}(?:is|->)|['’]s)\\s{1,5}["']?([^\\s"',;]{4,200})`,
   "gi",
 );
 /** What people write after "password:" when it is not a password. */
@@ -65,7 +81,7 @@ const NOT_A_PASSWORD =
 
 /** `API_KEY=...`, `client_secret = "..."`, `token: ...` followed by one long token. */
 const SECRET_ASSIGNED =
-  /(?:secret|token|api[_ -]?key|access[_ -]?key|private[_ -]?key|credential)s?(?:[_-]\w{1,30})?["']?\s{0,5}(?:[:=]|\bis\b)\s{0,5}["']?([A-Za-z0-9_+/=.-]{16,500})/gi;
+  /(?:secret|token|(?:api|access|private|encryption|signing|master|deploy)[_ -]?key|credential)s?(?:[_-]\w{1,30})?["']?(?:\s(?:of|for|to)\s[^\n.:=]{1,40}?)?\s{0,5}(?:[:=]|\bis\b)\s{0,5}["']?([A-Za-z0-9_+/=.-]{16,500})/gi;
 /** A long random token shortly after one of these words, without an assignment. */
 const SECRET_NEARBY =
   /\b(?:secret|token|key|credential)s?\b[^\n]{0,40}?(?<![A-Za-z0-9_+/=-])([A-Za-z0-9_+/=-]{20,500})/gi;
@@ -111,6 +127,24 @@ function some(text: string, pattern: RegExp, test: (value: string) => boolean): 
   return false;
 }
 
+/** 13 to 19 digits as they stand on a card, in groups or not. */
+const CARD = /(?<![\d.-]|\d )(\d(?:[ -]?\d){12,18})(?![ -]?\d)/g;
+/** The first digits of the large card companies, with the length of their numbers. */
+const CARD_START =
+  /^(?:4\d{15}|5[1-5]\d{14}|2(?:2[2-9]|[3-6]\d|7[01])\d{13}|3[47]\d{13}|6(?:011|5\d\d)\d{12})$/;
+
+/** Card numbers end with a check digit (Luhn), which nine of ten other numbers get wrong. */
+function isCard(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  if (!CARD_START.test(digits)) return false;
+  let sum = 0;
+  for (const [i, char] of [...digits].reverse().entries()) {
+    const n = Number(char) * (i % 2 === 1 ? 2 : 1);
+    sum += n > 9 ? n - 9 : n;
+  }
+  return sum % 10 === 0;
+}
+
 /** Kinds of credential found in the text. The secret itself is never returned. */
 export function findCredentials(input: string): Finding[] {
   const text = normalise(input);
@@ -120,7 +154,8 @@ export function findCredentials(input: string): Finding[] {
   if (
     some(text, PASSWORD_ASSIGNED, (value) => !NOT_A_PASSWORD.test(value)) ||
     some(text, PASSWORD_HINTED, unusual) ||
-    some(text, PASSWORD_STATED, unusual)
+    some(text, PASSWORD_STATED, unusual) ||
+    some(text, PASSWORD_BARE, strong)
   ) {
     kinds.add("password");
   }
@@ -131,5 +166,6 @@ export function findCredentials(input: string): Finding[] {
   ) {
     kinds.add("secret");
   }
+  if (some(text, CARD, isCard)) kinds.add("card number");
   return [...kinds].map((kind) => ({ kind }));
 }
