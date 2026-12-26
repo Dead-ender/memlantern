@@ -31,6 +31,8 @@ export type System = {
   open(space: Space, options?: { harness?: boolean }): Promise<Client>;
   /** Stores a conversation in the system's own way. Missing: the system stores nothing. */
   write?(client: Client, talk: Talk, model: Model): Promise<void>;
+  /** The most results one search can give. */
+  most?: number;
   search?(client: Client, query: string, options: SearchOptions, model: Model): Promise<Hit[]>;
   /** Stores one fact as it is, without a model. True if it was accepted. */
   storeRaw?(client: Client, fact: string, subject?: string): Promise<boolean>;

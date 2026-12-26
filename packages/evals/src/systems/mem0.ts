@@ -50,6 +50,8 @@ export const mem0: System = {
       ),
     });
   },
+  // Its own limit is 20; the harness may ask for more, so that it can fill the same room.
+  most: 100,
   async search(client, query, { limit }) {
     const { text } = await mustCall(client, "search_memories", { query, limit });
     return parse(text).map(({ memory }) => ({ text: memory }));

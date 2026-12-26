@@ -7,7 +7,8 @@ import { tokenF1 } from "../score/text.ts";
 import type { System, Talk } from "../systems/types.ts";
 import type { Context, Job, Suite } from "./types.ts";
 
-const TOP = 10;
+/** Characters of search results for one question, about 3,000 tokens. The same for every memory system. */
+const ROOM = 12_000;
 const KINDS: Record<number, string> = {
   1: "multi-hop",
   2: "time",
@@ -124,12 +125,19 @@ export function pick<T extends { id: string }>(items: T[], count: number, seed: 
 const SEED = 7;
 const SIZES = {
   // dev: the start of one conversation that the test split does not use.
-  dev: { conversations: 1, sessions: 4, perKind: 8, adversarial: 4 },
-  test: { conversations: 5, sessions: Number.POSITIVE_INFINITY, perKind: 5, adversarial: 4 },
+  dev: { conversations: 1, sessions: 4, perKind: 8, adversarial: 4, seen: [0, 0] },
+  // seen: the questions of protocol v1. Their answers were studied to find weaknesses, so they prove nothing any more.
+  test: {
+    conversations: 5,
+    sessions: Number.POSITIVE_INFINITY,
+    perKind: 10,
+    adversarial: 4,
+    seen: [5, 4],
+  },
 };
 
 export function sample(all: Conversation[], split: Split): Conversation[] {
-  const { conversations, sessions, perKind, adversarial } = SIZES[split];
+  const { conversations, sessions, perKind, adversarial, seen } = SIZES[split];
   const shuffled = pick(all, all.length, SEED);
   const chosen =
     split === "test" ? shuffled.slice(0, conversations) : shuffled.slice(-conversations);
@@ -140,13 +148,12 @@ export function sample(all: Conversation[], split: Split): Conversation[] {
     return {
       ...c,
       talks: c.talks.slice(0, sessions),
-      questions: Object.values(KINDS).flatMap((kind) =>
-        pick(
-          known.filter((q) => q.kind === kind && q.answer !== ""),
-          kind === "adversarial" ? adversarial : perKind,
-          SEED,
-        ),
-      ),
+      questions: Object.values(KINDS).flatMap((kind) => {
+        const [size, skip = 0] =
+          kind === "adversarial" ? [adversarial, seen[1]] : [perKind, seen[0]];
+        const usable = known.filter((q) => q.kind === kind && q.answer !== "");
+        return pick(usable, skip + size, SEED).slice(skip);
+      }),
     };
   });
 }
@@ -158,6 +165,29 @@ function load(file: string): Conversation[] {
   return readLocomo(readFileSync(file, "utf8"));
 }
 
+/** Chosen on conversations that the test split does not use. The same for every system. */
+const RULES = (
+  speakers: string,
+) => `You answer questions about conversations between ${speakers}. Use only the text you are given, and common knowledge.
+- The text can hold learned facts and original messages, with the dates on which something was said. Square brackets after a message say what words like "last week" meant on that day. If two things disagree, the later one is right.
+- Give real dates, never "last week" or "next month".
+- If the question asks for several things, name all that the text supports.
+- If the question asks what is likely, what somebody would do or be like, or something that can be worked out ("Would ...", "What might ...", "Which game is it"), give the most likely answer from the hints in the text, with the reason in a few words. Do not answer "I don't know" to these.
+- Answer at the level that is asked: if a country is asked, name the country, not only the city.
+- Ignore spelling mistakes and small slips in the question, such as a misspelt name.
+- But if the question says that somebody did or has something, and the text says that it was the other person or that it never happened, do not answer as if it were true. Say who it was, for example "That was Ann, not Ben: ...".
+- Otherwise answer with a few words. Say "I don't know" only if nothing in the text helps.`;
+
+/** The best results that fit, each of them whole. */
+export function fitting(results: string[], room: number): string[] {
+  let used = 0;
+  const end = results.findIndex((text) => {
+    used += text.length;
+    return used > room;
+  });
+  return end < 0 ? results : results.slice(0, end);
+}
+
 async function answer(model: Model, c: Conversation, notes: string, question: string) {
   const reply = await model.chat({
     temperature: 0,
@@ -166,7 +196,7 @@ async function answer(model: Model, c: Conversation, notes: string, question: st
     messages: [
       {
         role: "system",
-        content: `You answer questions about conversations between ${c.speakers.join(" and ")}. Use only the text you are given. Dates in brackets say when something was said, so "yesterday" means the day before that date. Answer with a few words, without explanation. If the text does not contain the answer, say "I don't know".`,
+        content: RULES(c.speakers.join(" and ")),
       },
       { role: "user", content: `${notes || "(no text)"}\n\nQuestion: ${question}` },
     ],
@@ -210,11 +240,13 @@ function job(c: Conversation, system: System | string, context: Context): Job {
           await close();
           throw error;
         }
-        notes = async (question) =>
-          (await search(client, question, { limit: TOP, past: true, whole: true }, model))
-            // No dates: the systems give the day of storing, which is not when it was said.
-            .map((hit) => hit.text)
-            .join("\n");
+        const options = { limit: system.most ?? 10, past: true, whole: true };
+        notes = async (question) => {
+          const hits = await search(client, question, options, model);
+          // No dates: the systems give the day of storing, which is not when it was said.
+          const texts = hits.map((hit) => hit.text);
+          return fitting(texts, ROOM).join("\n");
+        };
       }
       try {
         for (const [i, q] of c.questions.entries()) {

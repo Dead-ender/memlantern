@@ -9,7 +9,7 @@ import { deviation, report, table } from "../src/report.ts";
 import type { Row } from "../src/results.ts";
 import { contains } from "../src/score/text.ts";
 import { setups, talksOf } from "../src/suites/a.ts";
-import { isoDate, pick, readLocomo, sample } from "../src/suites/b.ts";
+import { fitting, isoDate, pick, readLocomo, sample } from "../src/suites/b.ts";
 import { madeFact, percentile } from "../src/suites/d.ts";
 
 const count = <T>(items: T[], key: (item: T) => string) =>
@@ -144,6 +144,27 @@ describe("LoCoMo", () => {
       adversarial: 3,
     });
     expect(sample(all, "test")).toEqual(tested);
+  });
+
+  test("test leaves out the questions of the first run, which have been studied", () => {
+    const many = make("conv-1");
+    many.qa = Array.from({ length: 20 }, (_, i) => ({
+      question: `q${i}?`,
+      answer: i,
+      category: 4,
+      evidence: ["D1:1"],
+    }));
+    const [conversation] = readLocomo(JSON.stringify([many]));
+    const tested = sample(readLocomo(JSON.stringify([many])), "test")[0]?.questions ?? [];
+    const first = pick(conversation?.questions ?? [], 5, 7).map((q) => q.id);
+    expect(tested).toHaveLength(10);
+    expect(tested.filter((q) => first.includes(q.id))).toEqual([]);
+  });
+
+  test("every system gets the same room for its results, and results are never cut in the middle", () => {
+    expect(fitting(["aaaa", "bbbb", "cccc"], 9)).toEqual(["aaaa", "bbbb"]);
+    expect(fitting(["aaaa", "bbbbbb", "c"], 8)).toEqual(["aaaa"]);
+    expect(fitting([], 8)).toEqual([]);
   });
 
   test("the choice does not depend on the order of the file", () => {
