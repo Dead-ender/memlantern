@@ -99,7 +99,8 @@ flowchart TB
 - Questions that need several details from different conversations often get only some of them.
 - Refusing passwords and keys is a safety net, not a guarantee: 31 of 40 were caught in the test.
 - Words such as "last week" are turned into dates in English only.
-- Tested on one Mac with Apple silicon. Windows, Linux and Intel Macs are untested.
+- Used and measured on one Mac with Apple silicon. On Linux only the automatic tests have run. Windows and Intel Macs are
+  untested.
 - `ingest` needs a language model. With a hosted one, the conversation is sent there.
 
 ## Development
