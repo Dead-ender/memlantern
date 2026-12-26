@@ -20,7 +20,7 @@ Our own runs on one laptop with a small local model (Qwen 3.5 9B), against two o
 | ---------------------------------------- | ---------------------- | ------- | ---------- |
 | Agent tasks across chats (24 cases)      | 31%                    | 71%     | **93%**    |
 | Tricky cases (15 cases)                  | 22%                    | **82%** | 76%        |
-| Questions about long conversations (174) | not run                | 56%     | **66%**    |
+| Questions about long conversations (174) | not run                | 60%     | 61%        |
 
 The first two rows measured an earlier version. We built Recall Kit and the benchmark, so read this as a careful self-test.
 [All results](docs/RESULTS.md), with the parts where it loses, its speed and the mistakes we made.
