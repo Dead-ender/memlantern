@@ -5,6 +5,7 @@ import type { Model } from "../model.ts";
 import { judge } from "../score/judge.ts";
 import { tokenF1 } from "../score/text.ts";
 import type { System, Talk } from "../systems/types.ts";
+import { during, learn } from "./learn.ts";
 import type { Context, Job, Suite } from "./types.ts";
 
 /** Characters of search results for one question, about 3,000 tokens. The same for every memory system. */
@@ -229,17 +230,15 @@ function job(c: Conversation, system: System | string, context: Context): Job {
       } else if (system.id === "none") {
         notes = async () => "";
       } else {
-        const { write, search } = system;
-        if (!write || !search) throw new Error("This system cannot be searched");
-        const client = await system.open(context.space(), { harness: true });
+        const { search } = system;
+        if (!search) throw new Error("This system cannot be searched");
+        const space = context.space();
+        await learn(system, space, c.talks, model);
+        const last = c.talks.at(-1);
+        const client = await system.open(last ? { ...space, clock: during(last) } : space, {
+          harness: true,
+        });
         close = () => client.close();
-        try {
-          for (const talk of c.talks)
-            if (talk.messages.length > 0) await write(client, talk, model);
-        } catch (error) {
-          await close();
-          throw error;
-        }
         const options = { limit: system.most ?? 10, past: true, whole: true };
         notes = async (question) => {
           const hits = await search(client, question, options, model);

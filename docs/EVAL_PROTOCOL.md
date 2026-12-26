@@ -3,7 +3,12 @@
 How recallkit is compared with other ways to give an agent a memory. Every number can be made again with one
 command. Any change to these rules after the first `test` run gets a new version number.
 
-**Changes from v1 (2026-12-26), only in suite B.** The first test run of suite B showed weaknesses of recallkit, and its
+**Changes from v1 (2026-12-26).** In suites A and B, every conversation is now learned by a server whose clock shows the day of
+that conversation, as suite M already did. In v1 the clock showed the day of the run. Mem0 works out "next month" from it, so it
+stored some plans of 2023 with dates in 2026 and 2027. **This held Mem0 back in the v1 run of suite B.** recallkit was not
+affected, because it reads the date of each message.
+
+Suite B changed further. The first test run of suite B showed weaknesses of recallkit, and its
 100 questions were studied to find the causes. So v2 asks other questions about the same conversations, twice as many for each
 category where there are enough. Every memory system now gets the same room for its results instead of the same number of
 results, because recallkit's results also quote messages and are longer. The instructions for answering are more

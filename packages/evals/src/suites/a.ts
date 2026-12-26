@@ -7,6 +7,7 @@ import type { Model } from "../model.ts";
 import { scoreRetrieval } from "../score/retrieval.ts";
 import { contains } from "../score/text.ts";
 import type { Hit, Said, System, Talk } from "../systems/types.ts";
+import { learn } from "./learn.ts";
 import { type Cell, type Context, type Job, practiceOnly, type Suite } from "./types.ts";
 
 const TOP = 5;
@@ -73,8 +74,8 @@ function job(item: RetrievalCase, system: System, context: Context): Job {
     cells: [...configs, "extraction"].map(cell),
     async work(wanted, emit) {
       const { model } = context;
-      const { write, search, all, storeRaw } = system;
-      if (!write || !search || !all || !storeRaw) throw new Error("This system cannot be searched");
+      const { search, all, storeRaw } = system;
+      if (!search || !all || !storeRaw) throw new Error("This system cannot be searched");
       const talks = talksOf(item);
       const space = context.space();
       let client = await system.open(space, { harness: true });
@@ -83,7 +84,9 @@ function job(item: RetrievalCase, system: System, context: Context): Job {
           if (!(await storeRaw(client, fact, subject))) throw new Error(`Refused: ${fact}`);
         }
         const before = new Set((await all(client)).map((hit) => hit.text));
-        for (const talk of talks) await write(client, talk, model);
+        await client.close();
+        await learn(system, space, talks, model);
+        client = await system.open(space, { harness: true });
         if (wanted(configs.length)) {
           const facts = (await all(client)).filter((hit) => !before.has(hit.text));
           const wrong = await invented(model, talks, facts);
