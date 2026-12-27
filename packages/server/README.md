@@ -3,23 +3,16 @@
 Long-term memory for AI agents, as an MCP server. Your agent can remember facts, find them by meaning, correct
 them and forget them. Everything stays in one file on your computer.
 
-The package is not on npm yet, so for now you run your own build.
-
-## Build
-
-You need Node 24 or newer.
-
-```bash
-npm install
-npm run build
-```
+[How it compares with other memories, and where it loses](https://github.com/Dead-ender/memlantern#readme)
 
 ## Connect a client
+
+You need Node 24 or newer.
 
 **Claude Code**
 
 ```bash
-claude mcp add memlantern -- node /absolute/path/to/memlantern/packages/server/dist/cli.js
+claude mcp add --scope user memlantern -- npx -y memlantern
 ```
 
 **Claude Desktop:** Settings, Developer, Edit Config. Add this and restart the app:
@@ -28,17 +21,34 @@ claude mcp add memlantern -- node /absolute/path/to/memlantern/packages/server/d
 {
   "mcpServers": {
     "memlantern": {
-      "command": "node",
-      "args": ["/absolute/path/to/memlantern/packages/server/dist/cli.js"]
+      "command": "npx",
+      "args": ["-y", "memlantern"]
     }
   }
 }
 ```
 
-If Claude Desktop cannot find `node`, use its full path, which `which node` prints.
+### If `npx` is not found
 
-The first time, a small search model (about 35 MB) is downloaded from Hugging Face. After that, nothing leaves
-your computer unless you choose a hosted model.
+Some apps do not know where Node is installed. `which npx` in a terminal prints the place, for example
+`/Users/you/.local/node/bin/npx`. Put it in the configuration twice: as the command, and its folder in `PATH`.
+
+```json
+{
+  "mcpServers": {
+    "memlantern": {
+      "command": "/Users/you/.local/node/bin/npx",
+      "args": ["-y", "memlantern"],
+      "env": { "PATH": "/Users/you/.local/node/bin:/usr/bin:/bin" }
+    }
+  }
+}
+```
+
+### First start
+
+The first time, two small search models (about 60 MB together) are downloaded from Hugging Face. After that, nothing
+leaves your computer unless you choose a hosted model.
 
 ## Tools
 
@@ -56,8 +66,8 @@ Text that looks like a password or key is refused. This is a safety net, not a g
 ## Commands for you
 
 ```bash
-node packages/server/dist/cli.js export --all   # everything, also forgotten facts
-node packages/server/dist/cli.js purge          # delete forgotten facts for good
+npx memlantern export --all   # everything, also forgotten facts
+npx memlantern purge          # delete forgotten facts for good
 ```
 
 Until you purge, forgotten facts are hidden but still in the file. Use the same settings (`--db`, `--namespace`,
@@ -85,7 +95,8 @@ options that exist as flags too.
 | `MEMLANTERN_HTTP_TOKENS` | none                      | For `--http`: `owner=token,owner2=token2`                                                                           |
 
 `ingest` with a local Ollama model, for example: `LLM_BASE_URL=http://localhost:11434/v1` and
-`LLM_MODELS=qwen3.5-16k`. All settings are in `.env.example`.
+`LLM_MODELS=qwen3.5-16k`. All settings are in
+[`.env.example`](https://github.com/Dead-ender/memlantern/blob/main/.env.example).
 
 ## Postgres
 
@@ -93,7 +104,7 @@ Without any setup, the memory is one SQLite file. If you already run a Postgres 
 instead. The server needs the [pgvector](https://github.com/pgvector/pgvector) extension.
 
 ```bash
-MEMLANTERN_STORE=postgres MEMLANTERN_PG_URL=postgres://user:password@localhost/mydb node packages/server/dist/cli.js
+MEMLANTERN_STORE=postgres MEMLANTERN_PG_URL=postgres://user:password@localhost/mydb npx memlantern
 ```
 
 - All tables are in a schema named `memlantern`. Nothing else in the database is touched.
@@ -111,7 +122,7 @@ the names of the steps, how long each took and a few counts, never what you wrot
 ## HTTP
 
 ```bash
-node packages/server/dist/cli.js --http --port 7337
+npx memlantern --http --port 7337
 ```
 
 This serves `http://127.0.0.1:7337/mcp` for programs on this computer. To listen elsewhere, use `--host` and set

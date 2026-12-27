@@ -1,8 +1,24 @@
 {
   "name": "memlantern",
   "version": "0.1.0",
-  "private": true,
   "description": "Long-term memory for AI agents, as an MCP server.",
+  "mcpName": "io.github.Dead-ender/memlantern",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "memory",
+    "ai-agents",
+    "claude",
+    "sqlite",
+    "local-first"
+  ],
+  "homepage": "https://github.com/Dead-ender/memlantern#readme",
+  "bugs": "https://github.com/Dead-ender/memlantern/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Dead-ender/memlantern.git",
+    "directory": "packages/server"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {

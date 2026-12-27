@@ -1,9 +1,9 @@
 // Packs the server, installs it in an empty folder and uses it through a real MCP client over stdio.
-// Run: node checks/package.ts   (downloads sqlite-vec and the embedding model)
+// Run: node checks/package.ts [a packed file]   (downloads sqlite-vec and the embedding model)
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -13,10 +13,13 @@ const dir = mkdtempSync(join(tmpdir(), "memlantern-package-"));
 const server = new URL("../../server", import.meta.url).pathname;
 const npm = (...args: string[]) =>
   execFileSync("npm", args, { cwd: dir, encoding: "utf8", stdio: "pipe" });
-npm("pack", server, "--pack-destination", dir);
-const tarball = readdirSync(dir).find((name) => name.endsWith(".tgz")) as string;
+const given = process.argv[2];
+if (!given) npm("pack", server, "--pack-destination", dir);
+const packed = given
+  ? resolve(given)
+  : join(dir, readdirSync(dir).find((name) => name.endsWith(".tgz")) as string);
 npm("init", "-y");
-npm("install", join(dir, tarball), "--no-audit", "--no-fund");
+npm("install", packed, "--no-audit", "--no-fund");
 const size = execFileSync("du", ["-sh", join(dir, "node_modules")], { encoding: "utf8" }).split(
   "\t",
 )[0];
