@@ -3,6 +3,8 @@
 **Long-term memory for AI agents, as an MCP server, with a public benchmark that also shows where it loses.**
 
 [![Memlantern MCP server](https://glama.ai/mcp/servers/Dead-ender/memlantern/badges/score.svg)](https://glama.ai/mcp/servers/Dead-ender/memlantern)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-dead-ender-memlantern-f4725257/badge.svg)](https://www.tensorblock.co/mcp/servers/github-dead-ender-memlantern-f4725257)
+
 
 Tell your assistant something once. It still knows it in the next chat, notices when it changes, and forgets it when
 you ask. Everything stays in one file on your computer.
