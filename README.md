@@ -10,8 +10,6 @@ you ask. Everything stays in one file on your computer.
 _A recorded run with a small local model (Qwen 3.5 9B). Waiting times are shortened. Each chat starts empty: only the
 memory carries over._
 
-The package is not on npm yet. For now you run your own build.
-
 ## Results
 
 Our own runs on one laptop with a small local model (Qwen 3.5 9B), against two other open-source memories:
@@ -29,17 +27,10 @@ The first two rows measured an earlier version. We built Memlantern and the benc
 
 You need [Node 24](https://nodejs.org) or newer.
 
-```bash
-git clone https://github.com/Dead-ender/memlantern.git
-cd memlantern
-npm install
-npm run build
-```
-
 **Claude Code**
 
 ```bash
-claude mcp add memlantern -- node "$PWD/packages/server/dist/cli.js"
+claude mcp add --scope user memlantern -- npx -y memlantern
 ```
 
 **Claude Desktop, Cursor and other clients** that use an `mcpServers` list:
@@ -48,14 +39,15 @@ claude mcp add memlantern -- node "$PWD/packages/server/dist/cli.js"
 {
   "mcpServers": {
     "memlantern": {
-      "command": "node",
-      "args": ["/absolute/path/to/memlantern/packages/server/dist/cli.js"]
+      "command": "npx",
+      "args": ["-y", "memlantern"]
     }
   }
 }
 ```
 
 In Claude Desktop you find the file under Settings, Developer, Edit Config. Restart the app after the change.
+If it cannot find `npx` or `node`, see [this tip](packages/server/README.md#if-npx-is-not-found).
 
 Storing and searching need no account and no key. The first start downloads two small search models (about 60 MB
 together) from Hugging Face. [All settings](packages/server/README.md#settings), Postgres and HTTP are described in the
@@ -106,8 +98,14 @@ flowchart TB
 ## Development
 
 ```bash
+git clone https://github.com/Dead-ender/memlantern.git
+cd memlantern
+npm install
 npm test && npm run typecheck && npm run lint
+npm run build
 ```
+
+`npm run build` makes your own copy of the server: `node packages/server/dist/cli.js`.
 
 The benchmark's rules are in [EVAL_PROTOCOL.md](docs/EVAL_PROTOCOL.md), all numbers in [RESULTS.md](docs/RESULTS.md), the
 reasons behind the design in [DECISIONS.md](docs/DECISIONS.md), and everything used from others in

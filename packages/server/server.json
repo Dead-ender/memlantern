@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Dead-ender/memlantern",
+  "title": "Memlantern",
+  "description": "Long-term memory for AI agents: remember, correct and forget facts, kept in one local file.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/Dead-ender/memlantern",
+    "source": "github",
+    "subfolder": "packages/server"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "memlantern",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

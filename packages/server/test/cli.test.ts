@@ -9,6 +9,7 @@ import { createStore, LlmClient, loadConfig, SqliteStore, VERSION } from "@memla
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { servePglite, startPglite } from "../../core/test/store/pglite.ts";
 import packageJson from "../package.json" with { type: "json" };
+import serverJson from "../server.json" with { type: "json" };
 
 const CLI = new URL("../src/cli.ts", import.meta.url).pathname;
 const EMBEDDER = { embedModel: "local:Xenova/bge-small-en-v1.5:q8", embedDim: 384 };
@@ -62,6 +63,21 @@ async function seed() {
 test("the version is the same everywhere", async () => {
   expect(packageJson.version).toBe(VERSION);
   expect((await run(["--version"])).out.trim()).toBe(VERSION);
+});
+
+test("the entry for the MCP Registry describes the package on npm", () => {
+  expect(serverJson.name).toBe(packageJson.mcpName);
+  expect(serverJson.version).toBe(VERSION);
+  expect(serverJson.packages).toEqual([
+    {
+      registryType: "npm",
+      identifier: packageJson.name,
+      version: VERSION,
+      transport: { type: "stdio" },
+    },
+  ]);
+  // The registry refuses longer ones.
+  expect(serverJson.description.length).toBeLessThanOrEqual(100);
 });
 test("help lists commands and options", async () => {
   const { code, out } = await run(["--help"]);
