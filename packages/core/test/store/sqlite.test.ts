@@ -49,6 +49,27 @@ test("every statement on user data filters by owner and namespace, or by a row a
   expect(unsafe).toEqual([]);
 });
 
+test("a lookup that starts from a list never reads the whole memory", async () => {
+  const path = join(dir, "plans.db");
+  const empty = new SqliteStore(path);
+  await empty.open(META);
+  await empty.close();
+  const db = new DatabaseSync(path, { allowExtension: true });
+  sqliteVec.load(db);
+  const lookups = [...seen].filter((sql) => /^\s*select\b.*\bfrom json_each\(\?\)/s.test(sql));
+  expect(lookups.length).toBeGreaterThan(4);
+  const whole = lookups.filter((sql) =>
+    original
+      .call(db, `explain query plan ${sql}`)
+      .all()
+      .some(({ detail }) =>
+        /^SCAN (?!.*VIRTUAL TABLE)|\(owner=\? AND namespace=\?\)$/.test(String(detail)),
+      ),
+  );
+  db.close();
+  expect(whole).toEqual([]);
+});
+
 const mina = { owner: "mina", namespace: "home" };
 const embedder = fakeEmbedder();
 let file: string;

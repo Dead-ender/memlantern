@@ -364,10 +364,13 @@ export function storeContract(
       };
       const slow: string[] = [];
       for (const [name, look] of Object.entries(lookups)) {
-        await look();
-        const started = performance.now();
-        await look();
-        const ms = performance.now() - started;
+        // The best of five: a busy computer slows down some of them, a bad query all of them.
+        let ms = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < 5; i++) {
+          const started = performance.now();
+          await look();
+          ms = Math.min(ms, performance.now() - started);
+        }
         if (ms > 150) slow.push(`${name} ${Math.round(ms)} ms`);
       }
       expect(slow).toEqual([]);

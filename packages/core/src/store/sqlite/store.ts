@@ -470,11 +470,11 @@ export class SqliteStore implements Store {
   #quiet(scope: Scope, nums: number[]): void {
     const { owner, namespace } = scope;
     const facts = this.#all(
-      `select subject, body from facts where owner = ? and namespace = ?
-         and num in (select value from json_each(?))`,
+      `select f.subject, f.body from json_each(?) s cross join facts f on f.num = s.value
+       where f.owner = ? and f.namespace = ?`,
+      JSON.stringify(nums),
       owner,
       namespace,
-      JSON.stringify(nums),
     );
     for (const { body } of facts) {
       const all = searchTerms(String(body));
@@ -866,9 +866,10 @@ export class SqliteStore implements Store {
         session,
       ),
     );
+    // "cross join" for the same reason as in heard(): otherwise it reads every message.
     return this.#all(
       `select f.id, 1 - (v.value ->> 'distance') as score from json_each(?) v
-       join messages f on f.num = v.value ->> 'num'
+       cross join messages f on f.num = v.value ->> 'num'
        where ${IN_SCOPE} and ${QUOTABLE} order by score desc, f.num limit ?`,
       JSON.stringify(near),
       ...inScope(scope),
