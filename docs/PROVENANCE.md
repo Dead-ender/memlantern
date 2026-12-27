@@ -59,4 +59,9 @@ texts of everything it bundles, in `THIRD_PARTY_NOTICES.txt`.
 | Weighted sum of scaled scores | combining the search results | A common method; own implementation, shares chosen on LoCoMo questions    |
 | LoCoMo                        | eval suite B, not included   | github.com/snap-research/locomo, CC BY-NC 4.0; Maharana et al., ACL 2024  |
 
+## Pictures
+
+The lettering in the banner is drawn from the typeface [Gabarito](https://github.com/naipefoundry/gabarito) (SIL Open Font License 1.1).
+The lantern and the charts were made for this project.
+
 The conversations, tasks and facts in `packages/evals/datasets` are invented for this project.

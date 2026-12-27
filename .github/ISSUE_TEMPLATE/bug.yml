@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out personal facts, passwords and keys. Everything here is public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Tell the agent "..."
+        2. Start a new chat and ask "..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Memlantern version
+      placeholder: 0.1.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System, Node version and MCP client
+      placeholder: macOS 27, Node 24.24, Cursor
+    validations:
+      required: true
+  - type: dropdown
+    id: store
+    attributes:
+      label: Storage
+      options: [SQLite (default), Postgres]
+  - type: textarea
+    id: log
+    attributes:
+      label: Error messages
+      render: text
