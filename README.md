@@ -2,6 +2,8 @@
 
 **Long-term memory for AI agents, as an MCP server, with a public benchmark that also shows where it loses.**
 
+[![Memlantern MCP server](https://glama.ai/mcp/servers/Dead-ender/memlantern/badges/score.svg)](https://glama.ai/mcp/servers/Dead-ender/memlantern)
+
 Tell your assistant something once. It still knows it in the next chat, notices when it changes, and forgets it when
 you ask. Everything stays in one file on your computer.
 
@@ -52,6 +54,9 @@ If it cannot find `npx` or `node`, see [this tip](packages/server/README.md#if-n
 Storing and searching need no account and no key. The first start downloads two small search models (about 60 MB
 together) from Hugging Face. [All settings](packages/server/README.md#settings), Postgres and HTTP are described in the
 [server's README](packages/server/README.md).
+
+You can also look at the tools and their quality score on [Glama](https://glama.ai/mcp/servers/Dead-ender/memlantern)
+before you install anything.
 
 ## Tools
 
