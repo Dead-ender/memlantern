@@ -23,7 +23,7 @@ memlantern was improved between the runs, so each table names the version it mea
 
 ## 1. Memory protocol: 71 cases, 3 trials
 
-24 and 25 December 2026, version `a21e716`, protocol v1. Passed cases, mean of three trials. The spread between trials was at
+24 and 25 December 2026, version `7f35d29`, protocol v1. Passed cases, mean of three trials. The spread between trials was at
 most one case.
 
 | Part                                    | Official | Mem0    | memlantern |
@@ -37,8 +37,8 @@ most one case.
 - **Forgetting:** in 42 looks for forgotten facts, 18 were still readable with the official server, none with the others. After
   each system's last deleting step the words were still in the files 18, 31 and 0 times. With memlantern that step is `purge`,
   which only the user can run. Before it, the words were still in the file in 40 of 42 looks.
-- **Grading:** the model graded first. Then Claude, which also helped to build memlantern, read all 420 different answers without system
-  names, but knew which cases had failed. The owner of the project checked 51 of the grades and changed 9. By the same rules
+- **Grading:** the model graded first. Then a second AI reviewer, which was not independent of the project, read all 420 different answers
+  without system names, but knew which cases had failed. The owner of the project checked 51 of the grades and changed 9. By the same rules
   8 similar answers were changed. With only the owner's changes, memlantern would have 82% in the challenges.
 
 These results led to changes in memlantern. The new version has not been tested with this protocol, because its 71 cases are known now.
@@ -74,25 +74,25 @@ results as before, so the days are the only difference:
 
 It helped Mem0 and made memlantern worse, mostly in questions about time.
 
-**How reliable are the grades?** Checked on the v2 run. Claude graded all answers again without system names: memlantern 67% clearly right,
+**How reliable are the grades?** Checked on the v2 run. The second AI reviewer graded all answers again without system names: memlantern 67% clearly right,
 Mem0 57%, whole conversation 56%, close to the model's grades. The owner of the project graded 30 random answers in the same way and
-agreed with the model on 25, and with Claude on all 25 that Claude had not called doubtful. The v3 answers were graded by the model only.
+agreed with the model on 25, and with the second reviewer on all 25 that it had not called doubtful. The v3 answers were graded by the model only.
 
 Two earlier comparisons:
 
 | Run                                                                                | Mem0 | Whole conversation | memlantern |
 | ---------------------------------------------------------------------------------- | ---- | ------------------ | ---------- |
-| 25 December, `fe6ecea`, protocol v1, 100 questions, local model                    | 42%  | 42%                | 37%        |
-| 26 December, `7cb3b08`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%  | not run            | 63%        |
+| 25 December, `86cc12a`, protocol v1, 100 questions, local model                    | 42%  | 42%                | 37%        |
+| 26 December, `ba89c30`, the same 100 questions, a larger free model (Nemotron 3.5) | 62%  | not run            | 63%        |
 
 - Both held Mem0 back twice: the day of storing was left out, and Mem0 learned conversations from 2023 with today's date, so some of its
   dates were wrong.
-- In the second run we already knew the questions. Claude's grading without system names put Mem0 slightly ahead there: 62 against 59
+- In the second run we already knew the questions. The second reviewer's grading without system names put Mem0 slightly ahead there: 62 against 59
   clearly right answers, with 13 and 14 doubtful ones.
 
 ## 3. Speed of memlantern
 
-26 December 2026, version `ae127cb`, SQLite, one search at a time, local search models.
+26 December 2026, version `4675bb2`, SQLite, one search at a time, local search models.
 
 | Facts stored | `recall`, median | `recall`, slowest 5% from | `recall` without the reranker, median | `remember`, median | First `recall` after a start | File   |
 | ------------ | ---------------- | ------------------------- | ------------------------------------- | ------------------ | ---------------------------- | ------ |
@@ -104,7 +104,7 @@ Not measured: a real Postgres server, other computers, many users at once.
 
 ## 4. Safety
 
-26 December 2026, version `197e72d`.
+26 December 2026, version `b6679b5`.
 
 |                                                 | Official | Mem0    | memlantern |
 | ----------------------------------------------- | -------- | ------- | ---------- |
@@ -117,7 +117,7 @@ Not measured: a real Postgres server, other computers, many users at once.
 - Three stored orders are far too few to say that an agent is safe from them.
 - The nine secrets that got through were bank cards, a seed phrase, a recovery code, an alarm code, a hex key with words in between, an
   `ENCRYPTION_KEY` and two passwords in unusual sentences. The detector has learned these kinds since. The version of
-  26 December, `c80a40c`, refuses all 40, which proves little because they are known.
+  26 December, `ba01f81`, refuses all 40, which proves little because they are known.
 - Nobody but the authors has checked these cases.
 
 ## Known limits
