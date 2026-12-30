@@ -112,6 +112,8 @@ each test works.
 
 You can also look at the tools on [Glama](https://glama.ai/mcp/servers/Dead-ender/memlantern) before you install anything.
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/dead-ender-memlantern-dkc63m?v=2b23d920ebe1a2286b83defaa5009c9c)](https://m8ven.ai/mcp/dead-ender-memlantern-dkc63m?s=readme)
+
 ## How it works
 
 ```mermaid
