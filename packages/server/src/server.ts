@@ -258,7 +258,12 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
           .optional()
           .describe("What was said in earlier conversations about this."),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     ({ include_replaced: includeReplaced, ...input }) =>
       run("recall", async (engine) => {
@@ -466,7 +471,12 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
           z.object({ id: z.string(), role: z.string(), text: z.string(), at: z.string() }),
         ),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     (input) =>
       run("search_history", async (engine) => {
@@ -492,7 +502,12 @@ export function createServer(getEngine: () => Promise<Engine>, log: Log): McpSer
         "Return every current and replaced fact with the links between them. This can be long: to answer a question, use recall instead.",
       inputSchema: z.strictObject({}),
       outputSchema: ExportOut,
-      annotations: { readOnlyHint: true, openWorldHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     () =>
       run("export", async (engine) => {

@@ -47,6 +47,14 @@ describe("what the client sees", () => {
     expect(hints.search_history?.readOnlyHint).toBe(true);
     expect(hints.export?.readOnlyHint).toBe(true);
     expect(hints.forget?.destructiveHint).toBe(true);
+    for (const name of ["recall", "search_history", "export"]) {
+      expect(hints[name], name).toEqual({
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      });
+    }
     expect(JSON.stringify(tools)).not.toMatch(/purge/i);
   });
   test("instructions cover the rules an agent needs", () => {
